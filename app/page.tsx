@@ -10,7 +10,7 @@ import { Orbit } from '@/ui/sections/orbit';
 import { Services } from '@/ui/sections/services';
 import { Work } from '@/ui/sections/work';
 
-/** The whole page, in story order: Home (galaxy), Capabilities (Earth), Services (Mars), Projects (gas giant), About (circuit world), Contact (gateway star). To reorder or remove a section, change it here and in lib/sections.ts. */
+/** The whole page, in story order: Home (galaxy), Capabilities (Earth), Services (Mars), Projects (gas giant), About (Jupiter), Contact (open space). To reorder or remove a section, change it here and in lib/sections.ts. */
 export default function Home() {
   return (
     <main id="main">

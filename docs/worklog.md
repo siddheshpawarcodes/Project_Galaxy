@@ -6,7 +6,6 @@ current. Add a dated entry for every meaningful change. No secrets, personal det
 ## Open items
 
 - [ ] **Branch `feature/galaxy-journey` is not merged to `main` yet** (so it is not live). Review it, then merge.
-- [ ] Confirm the galaxy picture's licence allows public-website use.
 - [ ] Replace placeholder tech stack (`stack` in `data.ts`), pillars, audiences and company name.
 - [ ] Real-device check of the new scenes (Earth/gas/circuit shaders, texture worker, memory on phones).
 
@@ -68,6 +67,14 @@ alpha-blended. Copy now says "software" plainly: new headline, eyebrow, tech chi
 menu Capabilities · Services · Projects · About · Contact, new Services panel and About section (stats moved there).
 Verified: typecheck, static build, dev and built site in a software-rendered browser (each destination, 375 px phone
 layout with no horizontal overflow). Not verified: smoothness and memory on a real GPU/phone.
+
+**Generated galaxy, richer Earth, Jupiter** — the Home galaxy is now generated (spiral-arm stars as GL points plus a
+procedural haze/dust-lane quad, own perspective, dives into the core), so nothing is downloaded and the licence question
+is gone. Earth got height-based relief, biomes, mountain snow, coastal shelves, cloud wisps/shadows and a sharper map
+swapped in after start-up. About's circuit world became Jupiter (belts, festoons, vortices, Great Red Spot, four moons);
+Contact's gateway star was tried as a Sun (solar-telescope false colour with looping eruptions) but the owner found it childish,
+so it was removed: Contact is now open space (warm nebula, asteroids, Jupiter flying past). Idle/background behaviour: loop stops in
+hidden tabs, ~24 fps after 15 s idle.
 
 ## Lessons learned (short)
 

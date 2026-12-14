@@ -24,9 +24,9 @@ If WebGL is missing, a CSS planet is shown. `prefers-reduced-motion` slows the s
 | File | Role |
 |---|---|
 | `index.ts` | Renderer, camera, render loop, per-body scroll timelines, adaptive resolution, intro fade, launch shake |
-| `galaxy.ts` | Home backdrop: full-screen textured quad (`public/textures/galaxy.jpg`) that zooms into the galaxy core |
-| `planets.ts` | Earth, gas giant (+ rings), circuit world, gateway star; starts the texture worker |
-| `bake.ts` | Self-contained function whose source becomes a Web Worker that paints Earth/gas/circuit maps |
+| `galaxy.ts` | Home backdrop: a generated spiral galaxy (≈64k stars as points + a procedural haze quad) the camera dives into |
+| `planets.ts` | Earth, gas giant (+ rings), Jupiter (+ 4 moons); starts the texture worker |
+| `bake.ts` | Self-contained function whose source becomes a Web Worker that paints the Earth/gas/Jupiter maps |
 | `mars.ts` | Mars `ShaderMaterial`s: `marsMat` (fully generated surface) and `marsFast` (light, uses the real texture) |
 | `nebula.ts` | Full-screen background shader (colour palettes per section); hidden while the galaxy is opaque |
 | `debris.ts` | Asteroids (triplanar-textured rock material) and comets |
@@ -36,17 +36,18 @@ If WebGL is missing, a CSS planet is shown. `prefers-reduced-motion` slows the s
 
 ### The journey (bodies and timelines)
 
-`BODY_KEYS` in `lib/sections.ts` gives each body (`earth`, `mars`, `gas`, `circuit`, `star`) a list of keys: an anchor
+`BODY_KEYS` in `lib/sections.ts` gives each body (`earth`, `mars`, `gas`, `jupiter`) a list of keys: an anchor
 (`section`, `section:start`, `section:end`) and a pose `"x,y,size,spin,light"`. `index.ts` turns anchors into scroll
 positions (`measure()`), glides each body between its keys (size in multiples, so a speck grows smoothly into a
 planet), and derives visibility from size alone (`alphaForSize`: invisible when tiny, fading out when huge). A tiny
-first key = the planet approaches from far away; a huge last key = we fly into it. Home: `galaxy.update()` zooms the
-picture towards its core over the first screen while Earth grows out of that spot. On a narrow phone a mid-sized
+first key = the planet approaches from far away; a huge last key = we fly into it. Home: `galaxy.update()` flies the
+camera into the galaxy's core over the first screen (its own tiny perspective, written in the shaders) while Earth grows
+out of that spot. On a narrow phone a mid-sized
 planet is shown small at the top unless a key supplies a `narrow` pose.
 
-Planet maps (equirectangular, from 3D noise so there is no seam): Earth 1024×512 first, then a sharper 2048×1024
-colour map replaces it; gas giant 512×256; circuit world 1024×512 (the circuit traces themselves are drawn analytically
-in the fragment shader so they stay crisp). In development `window.__space.bodies` exposes body state for debugging.
+Planet maps (equirectangular, from 3D noise so there is no seam): Earth 1024×512 first, then a sharper 2560×1280 (phones
+2048×1024) map set replaces it (colour + clouds + lights + height; the shader turns height into relief shading); gas
+giant 512×256; Jupiter 2048×1024 (phones 1024×512) with belts, festoons, vortices and the Great Red Spot.. In development `window.__space.bodies` exposes body state for debugging.
 
 ### Mars surface
 
@@ -62,6 +63,9 @@ blended in first.
 blended by the normal). Ordinary UV mapping pinched into a starburst at the poles of the sphere-based rocks.
 
 ### Render loop and resolution
+
+- Hidden tab: the loop is cancelled outright (`visibilitychange`) and restarted cleanly. Visible but idle for 15 s: capped
+  at ~24 fps, and those frames are excluded from the adaptive-resolution measurement.
 
 - Frame limiter: skips a rAF if less than ~15 ms since the last render (≈60 fps cap, stops 120 Hz phones doing 2× work).
 - `measure()` calls `renderer.setSize` only when width/height/pixel-ratio changed (a resize wipes the canvas) and

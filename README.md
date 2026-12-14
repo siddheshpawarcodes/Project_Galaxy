@@ -1,8 +1,8 @@
 # Windomaker website
 
-A space-themed site for a software development company. Scrolling is a journey through a galaxy picture (Home),
-Earth (Capabilities), Mars (Services and the delivery steps), a ringed gas giant (Projects), an artificial circuit
-world (About) and a gateway star (Contact), with drifting asteroids and comets throughout.
+A space-themed site for a software development company. Scrolling is a journey through a generated 3D galaxy (Home),
+Earth (Capabilities), Mars (Services and the delivery steps), a ringed gas giant (Projects), Jupiter (About) and a quiet nebula
+(Contact), with drifting asteroids and comets throughout.
 
 "Windomaker" is a **placeholder name**. Change it in [`app/lib/site.ts`](app/lib/site.ts).
 

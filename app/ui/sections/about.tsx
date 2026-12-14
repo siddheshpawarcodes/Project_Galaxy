@@ -5,7 +5,7 @@ import './about.css';
 
 const d = (s: string) => ({ '--d': s }) as CSSProperties;
 
-/** About: identity, vision and expertise, with our numbers. The circuit world turns beside it. */
+/** About: identity, vision and expertise, with our numbers. Jupiter turns beside it. */
 export function About() {
   return (
     <section {...sectionProps('about')}>

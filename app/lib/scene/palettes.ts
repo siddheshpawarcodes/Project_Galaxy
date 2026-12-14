@@ -31,8 +31,8 @@ export const PALETTES: Palette[] = [
   { id: 'mission', a: '#08241e', b: '#104438', c: '#4a9a80', intensity: 0.3, galaxy: 0, nebula: 0 },
   // Projects: the violet gas giant.
   { id: 'work', a: '#150c2c', b: '#2c1a54', c: '#8a5aa8', intensity: 0.34, galaxy: 0, nebula: 0 },
-  // About: the circuit world, warm and dark.
+  // About: Jupiter, warm and dark.
   { id: 'about', a: '#1a0c08', b: '#3a1a10', c: '#8a5a30', intensity: 0.22, galaxy: 0, nebula: 0 },
-  // Contact: the gateway star and the "God's Hand" nebula.
+  // Contact: open space and a warm nebula.
   { id: 'contact', a: '#120c2a', b: '#2a1a50', c: '#8a64b8', intensity: 0.3, galaxy: 0, nebula: 0.95, nebulaX: 0.78 },
 ];

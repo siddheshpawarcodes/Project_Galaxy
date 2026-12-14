@@ -6,10 +6,10 @@ Read this file first, then [docs/architecture.md](docs/architecture.md) and [doc
 ## What this is
 
 A premium, space-themed marketing site for a software/web-solutions company (placeholder name **Windomaker**).
-Scrolling is a journey through six destinations, each a different 3D environment: **Home** (a spiral-galaxy photo that
-zooms into its core) → **Capabilities** (Earth) → **Services** (Mars with the NASA/JPL/USGS map, plus the five delivery
-steps Discovery → Support) → **Projects** (violet ringed gas giant) → **About** (an artificial "circuit world") →
-**Contact** (a gateway star over a nebula). The copy must say plainly that this is a software company. Palette: black,
+Scrolling is a journey through six destinations, each a different 3D environment: **Home** (a generated 3D spiral galaxy that
+the camera dives into) → **Capabilities** (Earth) → **Services** (Mars with the NASA/JPL/USGS map, plus the five delivery
+steps Discovery → Support) → **Projects** (violet ringed gas giant) → **About** (Jupiter, with its four big moons) →
+**Contact** (open space: a warm nebula with drifting asteroids, where Jupiter flies past). The copy must say plainly that this is a software company. Palette: black,
 white, rust-orange accent, one Sand panel (Services).
 
 - **Live:** https://siddheshpawarcodes.github.io/Project_Mars/
@@ -76,9 +76,11 @@ See the tree in [README.md](README.md). The short version:
    deliberately bright (.84). Check contrast over Mars when editing copy colours.
 7. Planets are alpha-blended (`transparent: true`, output `vec4(colour, uFade)`) so a distant planet fades in over the
    galaxy instead of showing as a black dot. Bigger bodies get a small z offset so overlapping planets sort correctly.
-8. `bake.ts` must stay completely self-contained (no imports, no outer references): its source text becomes the
+8. Idle and background: the render loop stops completely in a hidden tab and drops to ~24 fps after 15 s without input
+   (`IDLE_AFTER_MS` in `scene/index.ts`); adaptive resolution ignores those slow idle frames. Keep both.
+9. `bake.ts` must stay completely self-contained (no imports, no outer references): its source text becomes the
    worker. A bundler-managed worker file did not start in Next's dev server.
-9. Don't leak personal data: commits use the generic identity "Windomaker Dev"; no emails, tokens or local paths
+10. Don't leak personal data: commits use the generic identity "Windomaker Dev"; no emails, tokens or local paths
    in the repo.
 
 ## Git and publishing
@@ -102,8 +104,8 @@ See the tree in [README.md](README.md). The short version:
 ## Assets
 
 - `public/textures/mars-color.jpg` — NASA/JPL/USGS Viking mosaic (public domain).
-- `public/textures/galaxy.jpg` — spiral-galaxy picture the owner supplied (resized to 2048 px). **The owner should confirm
-  they hold a licence that allows use on a public website.**
+- No other images: the galaxy, Earth, the gas giant and Jupiter are all generated in code. (The galaxy used to be
+  a picture the owner supplied; it was replaced, so there is no licence question left.)
 
 ## Open items
 

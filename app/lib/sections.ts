@@ -43,7 +43,7 @@ export const SECTIONS: SectionConfig[] = [
  * means we fly into it and past. A body is invisible while it is tiny or huge, so nothing needs hiding by hand.
  * On a narrow phone screen a mid-sized planet is shown small at the top unless `narrow` gives another pose.
  */
-export type BodyId = 'earth' | 'mars' | 'gas' | 'circuit' | 'star';
+export type BodyId = 'earth' | 'mars' | 'gas' | 'jupiter';
 export interface BodyKey {
   at: string;
   pose: string;
@@ -79,16 +79,11 @@ export const BODY_KEYS: Record<BodyId, BodyKey[]> = {
     { at: 'work:end', pose: '0.5,0.95,0.34,0.05,0.3' },
     { at: 'about:start', pose: '0.2,0.6,4.8,0.05,0.3' },
   ],
-  // About: our own artificial world, built from circuitry.
-  circuit: [
+  // About: Jupiter, the giant.
+  jupiter: [
     { at: 'work:end', pose: SPECK(0, 0.4) },
-    { at: 'about', pose: '0.6,0,1.0,0.06,0.3' },
+    { at: 'about', pose: '0.62,0,0.92,0.06,0.3' },
     { at: 'contact:start', pose: '0,0.6,4.8,0.05,0.3' },
-  ],
-  // Contact: a gateway star at the end of the journey.
-  star: [
-    { at: 'about:end', pose: SPECK(0, 0.8) },
-    { at: 'contact', pose: '0,0.8,0.9,0.05,-0.1' },
   ],
 };
 

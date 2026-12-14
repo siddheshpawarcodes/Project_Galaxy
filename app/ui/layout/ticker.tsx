@@ -10,8 +10,8 @@ const DESTINATIONS: [string, string][] = [
   ['capabilities', 'Earth'],
   ['services', 'Mars'],
   ['work', 'Gas giant'],
-  ['about', 'Circuit world'],
-  ['contact', 'Gateway star'],
+  ['about', 'Jupiter'],
+  ['contact', 'Deep space'],
 ];
 
 /** Bottom-left readout: the destination you are at, and a mission clock that counts since you arrived. */

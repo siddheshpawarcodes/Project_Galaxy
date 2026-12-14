@@ -16,7 +16,7 @@
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-weight:300;overflow-x:hidden;-webkit-font-smoothing:antialiased}
 #scene{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
-.fallback-mars{display:none;position:fixed;z-index:0;inset:0;background:#000 center/cover no-repeat}
+.fallback-mars{display:none;position:fixed;z-index:0;inset:0;background:radial-gradient(ellipse 34% 20% at 62% 46%,rgba(255,214,170,.85),rgba(255,170,110,.35) 40%,transparent 70%),conic-gradient(from 20deg at 62% 46%,rgba(120,150,255,.28),transparent 22%,rgba(255,120,170,.18) 38%,transparent 55%,rgba(120,150,255,.28) 72%,transparent 90%),radial-gradient(ellipse 70% 40% at 62% 46%,rgba(70,90,200,.3),transparent 75%),#02030a}
 body.nogl .fallback-mars{display:block}
 main{position:relative;z-index:5}
 section{position:relative;min-height:100vh;min-height:100svh;display:flex;align-items:center;padding:0 9vw}

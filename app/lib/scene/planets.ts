@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { bakeMain } from './bake';
 
 /**
- * The other destinations on the journey: Earth (Capabilities), a ringed gas giant (Projects), an artificial circuit
- * world (About) and a gateway star (Contact). Mars (Services) lives in `mars.ts`.
+ * The other destinations on the journey: Earth (Capabilities), a ringed gas giant (Projects) and Jupiter
+ * (About). Mars (Services) lives in `mars.ts`.
  *
  * Surface maps are painted by `bake.ts` (run as a Web Worker) off the main thread and arrive a moment after start-up. A planet
  * reports `ready() === false` until its maps are in, and the scene keeps it hidden until then.
@@ -21,7 +21,7 @@ export interface BodyHandle {
   textures: THREE.Texture[];
 }
 
-type BakeKind = 'earth' | 'earthHi' | 'circuit' | 'gas';
+type BakeKind = 'earth' | 'earthHi' | 'jupiter' | 'gas';
 interface BakeMsg { kind: BakeKind; w: number; h: number; a: ArrayBuffer; b?: ArrayBuffer }
 
 /** Starts the worker. Each callback gets the finished pixels. Returns a function that stops it. */
@@ -34,7 +34,8 @@ export function startBaking(handlers: Record<BakeKind, (m: BakeMsg) => void>): (
     URL.revokeObjectURL(url);
     worker.onmessage = (e: MessageEvent<BakeMsg>) => handlers[e.data.kind]?.(e.data);
     worker.onerror = () => console.warn('Planet maps could not be generated; those planets stay hidden.');
-    worker.postMessage('go');
+    const phone = window.innerWidth < 820 || matchMedia('(pointer: coarse)').matches;
+    worker.postMessage({ hiW: phone ? 2048 : 2560 });
   } catch {
     console.warn('Web Workers are unavailable; planet maps are skipped.');
   }
@@ -50,6 +51,12 @@ function dataTexture(w: number, h: number): THREE.DataTexture {
   t.generateMipmaps = true;
   t.anisotropy = 4;
   return t;
+}
+/** Replace a texture's picture with one of a different size (the GPU copy is rebuilt from scratch). */
+function replaceImage(t: THREE.DataTexture, m: { w: number; h: number }, buf: ArrayBuffer) {
+  t.dispose();
+  t.image = { data: new Uint8Array(buf), width: m.w, height: m.h } as unknown as THREE.Texture['image'];
+  t.needsUpdate = true;
 }
 function fill(t: THREE.DataTexture, buf: ArrayBuffer) {
   (t.image.data as unknown as Uint8Array).set(new Uint8Array(buf));
@@ -105,29 +112,71 @@ function makePlanet(material: THREE.ShaderMaterial, atmo: THREE.ShaderMaterial, 
 /* ---------------------------------- Earth ---------------------------------- */
 export function createEarth(LIGHT: THREE.Vector3) {
   const map = dataTexture(1024, 512), aux = dataTexture(1024, 512);
-  let ok = false, hiPending = false;
+  let ok = false;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uLight: { value: LIGHT }, uFade: { value: 0 }, uTime: { value: 0 }, uMap: { value: map }, uAux: { value: aux } },
-    vertexShader: VERT,
+    uniforms: {
+      uLight: { value: LIGHT }, uFade: { value: 0 }, uTime: { value: 0 }, uMap: { value: map }, uAux: { value: aux },
+      uTexel: { value: new THREE.Vector2(1 / 1024, 1 / 512) },
+    },
+    // Like the shared vertex shader, plus the directions "east" and "north" on the surface (for relief shading).
+    vertexShader: `
+      varying vec3 vPos; varying vec3 vV; varying vec2 vUv; varying vec3 vNv; varying vec3 vT; varying vec3 vB;
+      void main(){
+        vPos = position; vUv = uv;
+        vec4 mv = modelViewMatrix*vec4(position,1.0);
+        vV = normalize(-mv.xyz);
+        vNv = normalize(normalMatrix*normal);
+        vec3 east = normalize(vec3(position.z, 0., -position.x));
+        vec3 north = normalize(vec3(0., 1., 0.) - normalize(position)*normalize(position).y);
+        vT = normalize(normalMatrix*east);
+        vB = normalize(normalMatrix*north);
+        gl_Position = projectionMatrix*mv;
+      }`,
     fragmentShader: `
       precision highp float;
-      varying vec3 vPos; varying vec3 vV; varying vec2 vUv; varying vec3 vNv;
-      uniform vec3 uLight; uniform float uFade, uTime; uniform sampler2D uMap, uAux;
+      varying vec3 vPos; varying vec3 vV; varying vec2 vUv; varying vec3 vNv; varying vec3 vT; varying vec3 vB;
+      uniform vec3 uLight; uniform float uFade, uTime; uniform sampler2D uMap, uAux; uniform vec2 uTexel;
+      float hash(vec3 p){ p = fract(p*.3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
+      float vn(vec3 x){
+        vec3 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }
       void main(){
-        vec3 N = normalize(vNv), L = normalize(uLight), V = normalize(vV);
+        vec3 N0 = normalize(vNv), L = normalize(uLight), V = normalize(vV);
         vec3 col = texture2D(uMap, vUv).rgb;
         vec4 ax = texture2D(uAux, vUv);
+
+        // Relief: slope of the height map, turned into a tilt of the surface normal (land only, since the sea is flat).
+        float hE = texture2D(uAux, vUv + vec2(uTexel.x, 0.)).a, hW = texture2D(uAux, vUv - vec2(uTexel.x, 0.)).a;
+        float hN = texture2D(uAux, vUv + vec2(0., uTexel.y)).a, hS = texture2D(uAux, vUv - vec2(0., uTexel.y)).a;
+        float clat = max(sqrt(max(1. - vPos.y*vPos.y, 0.)), .08);
+        float gE = (hE - hW) / (2.*6.2832*clat*uTexel.x), gN = (hN - hS) / (2.*3.1416*uTexel.y);
+        vec3 N = normalize(N0 - 0.026*(gE*normalize(vT) + gN*normalize(vB)));
+
+        // Fine ground detail that only appears once the planet is big on screen (it would shimmer when small).
+        float foot = length(fwidth(vPos));
+        float fine = vn(vPos*75.)*.6 + vn(vPos*210.)*.4;
+        float detail = (fine - .5) * (1. - smoothstep(.0009, .0030, foot));
+        col *= 1. + detail*.65*(1. - ax.b);
+        col *= 1. + (vn(vPos*38.) - .5)*.3*(1. - smoothstep(.003, .009, foot))*(1. - ax.b);
+
         float cl = texture2D(uAux, vec2(vUv.x + uTime*.0035, vUv.y)).r;     // clouds drift slowly
-        float d = dot(N, L);
+        float clShadow = texture2D(uAux, vec2(vUv.x + uTime*.0035 - .0035, vUv.y + .003)).r;
+        float d = dot(N, L), d0 = dot(N0, L);
         float diff = smoothstep(-.08, .8, d);
-        vec3 day = mix(col, vec3(1.), cl*.9);
+        float shade = 1. - .4*clShadow*(1. - cl);                            // clouds cast faint shadows on the ground
+        vec3 cloudCol = vec3(.97, .98, 1.) * (.78 + .3*smoothstep(.2, 1., cl) + .1*detail);
+        vec3 day = mix(col*shade, cloudCol, cl*.92);
         vec3 H = normalize(L + V);
-        float spec = pow(max(dot(N, H), 0.), 140.) * ax.b * (1. - cl) * .8;
+        float spec = pow(max(dot(N0, H), 0.), 140.) * ax.b * (1. - cl) * .8;
+        float fres = pow(1. - max(dot(N0, V), 0.), 4.);
         vec3 lit = day*(.03 + diff*1.55) + vec3(1., .95, .85)*spec*diff;
-        float night = smoothstep(.12, -.28, d);
-        lit += vec3(1., .6, .26) * ax.g * night * 1.7 * (1. - cl*.85);         // city lights
-        float rim = pow(1. - max(dot(N, V), 0.), 3.);
-        lit += vec3(.3, .55, 1.) * rim * (.12 + 1.35*smoothstep(-.3, .8, d));
+        lit += vec3(.25, .45, .75) * fres * ax.b * (1. - cl) * smoothstep(-.1, .6, d0) * .55;   // sky reflected in the sea
+        float night = smoothstep(.12, -.28, d0);
+        lit += vec3(1., .6, .26) * ax.g * night * 1.7 * (1. - cl*.85);       // city lights
+        float rim = pow(1. - max(dot(N0, V), 0.), 3.);
+        lit += vec3(.3, .55, 1.) * rim * (.12 + 1.35*smoothstep(-.3, .8, d0));
         lit = 1. - exp(-lit);
         gl_FragColor = vec4(lit, uFade);
       }`,
@@ -142,14 +191,12 @@ export function createEarth(LIGHT: THREE.Vector3) {
     setFade(f: number) { mat.uniforms.uFade.value = f; atmo.uniforms.uFade.value = f; },
     tick(dt, el, spin, dy, mx, my) { mat.uniforms.uTime.value = el; p.move(dt, spin, dy, mx, my); },
     load(m: BakeMsg) { fill(map, m.a); if (m.b) fill(aux, m.b); ok = true; },
-    /** Swap in the sharper surface once it has been painted. The texture is a new size, so it is rebuilt. */
+    /** Swap in the sharper surface once it has been painted. */
     loadHi(m: BakeMsg) {
-      map.dispose();
-      map.image = { data: new Uint8Array(m.a), width: m.w, height: m.h } as unknown as THREE.Texture['image'];
-      map.needsUpdate = true;
-      hiPending = true;
+      replaceImage(map, m, m.a);
+      if (m.b) replaceImage(aux, m, m.b);
+      mat.uniforms.uTexel.value.set(1 / m.w, 1 / m.h);
     },
-    takeHi() { const v = hiPending; hiPending = false; return v; },
   } satisfies BodyHandle & Record<string, unknown>;
 }
 
@@ -227,97 +274,89 @@ export function createGas(LIGHT: THREE.Vector3) {
   } satisfies BodyHandle & Record<string, unknown>;
 }
 
-/* -------------------- Artificial circuit world (About) -------------------- */
-export function createCircuit(LIGHT: THREE.Vector3) {
+/* ------------------------------- Jupiter (About) ------------------------------- */
+export function createJupiter(LIGHT: THREE.Vector3) {
   const map = dataTexture(1024, 512);
   let ok = false;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uLight: { value: LIGHT }, uFade: { value: 0 }, uTime: { value: 0 }, uMap: { value: map } },
+    uniforms: { uLight: { value: LIGHT }, uFade: { value: 0 }, uMap: { value: map } },
     vertexShader: VERT,
     fragmentShader: `
       precision highp float;
       varying vec3 vPos; varying vec3 vV; varying vec2 vUv; varying vec3 vNv;
-      uniform vec3 uLight; uniform float uFade, uTime; uniform sampler2D uMap;
-      float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
-      float ln(float dist, float w){ return 1. - smoothstep(w*.6, w*1.7, dist); }
+      uniform vec3 uLight; uniform float uFade; uniform sampler2D uMap;
+      float hash(vec3 p){ p = fract(p*.3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
+      float vn(vec3 x){
+        vec3 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }
       void main(){
         vec3 N = normalize(vNv), L = normalize(uLight), V = normalize(vV);
-        vec4 t = texture2D(uMap, vUv);
+        vec3 col = texture2D(uMap, vUv).rgb;
+        // cloud filaments stretched along the flow, only resolved once the planet is big on screen
+        float foot = length(fwidth(vPos));
+        float st = vn(vec3(vPos.x*6., vPos.y*130., vPos.z*6.))*.6 + vn(vec3(vPos.x*11., vPos.y*300., vPos.z*11.))*.4;
+        col *= 1. + (st - .5)*.5*(1. - smoothstep(.0012, .0045, foot));
         float d = dot(N, L);
-        float lit = smoothstep(-.12, .5, d);
-        vec3 col = t.rgb*(.05 + lit*1.15);
-        // circuit traces on a grid of square cells (in angle), only inside the "city" mask
-        vec2 g = vec2(vUv.x*64., vUv.y*32.);
-        vec2 id = floor(g), f = fract(g);
-        float hh = hsh(id);
-        float aa = max(fwidth(g.x), fwidth(g.y));
-        float w = max(.055, aa*.9);
-        float tr = 0., node = 0.;
-        if(hh < .3) tr = ln(abs(f.y - .5), w);
-        else if(hh < .55) tr = ln(abs(f.x - .5), w);
-        else if(hh < .76){
-          float a1 = f.x < .5 ? ln(abs(f.y - .5), w) : 0.;
-          float a2 = f.y < .5 ? ln(abs(f.x - .5), w) : 0.;
-          tr = max(a1, a2);
-        } else if(hh < .88){
-          float dd = length(f - .5);
-          tr = max(1. - smoothstep(.03, .07, abs(dd - .2)), 1. - smoothstep(.07, .11, dd));
-          node = 1.;
-        }
-        float city = t.a * (1. - smoothstep(.86, .96, abs(normalize(vPos).y)));
-        float pulse = .8 + .2*sin(uTime*1.7 + hh*40.);
-        float far = 1. - smoothstep(.3, .8, aa);                           // fade when cells get too small to resolve
-        float em = tr*city*(.42 + (1. - lit)*1.15)*pulse*far;
-        col += mix(vec3(1., .5, .2), vec3(1., .86, .62), node) * em;
-        float rim = pow(1. - max(dot(N, V), 0.), 3.2);
-        col += vec3(1., .45, .18) * rim * (.2 + .8*lit) * .95;
-        col = 1. - exp(-col);
-        gl_FragColor = vec4(col, uFade);
+        float diff = smoothstep(-.1, .85, d);
+        float limb = .55 + .45*pow(max(dot(N, V), 0.), .6);                 // gas planets darken towards the edge
+        vec3 lit = col*limb*(.04 + diff*1.2);
+        float rim = pow(1. - max(dot(N, V), 0.), 3.);
+        lit += vec3(1., .72, .45) * rim * (.12 + 1.1*smoothstep(-.3, .8, d));
+        lit = 1. - exp(-lit);
+        gl_FragColor = vec4(lit, uFade);
       }`,
     transparent: true,
   });
-  const atmo = atmosphere(LIGHT, [1.0, 0.5, 0.22]);
-  const p = makePlanet(mat, atmo, 0.3);
+  const atmo = atmosphere(LIGHT, [1.0, 0.72, 0.45], 1.4);
+  const p = makePlanet(mat, atmo, 0.05);
+
+  // The four big moons, circling in a slightly tilted plane. Sizes are exaggerated so they read at a glance.
+  // [radius, orbit distance, base colour, period factor, start angle]
+  const MOONS: [number, number, number, number, number][] = [
+    [0.085, 2.1, 0xe3c35a, 1.0, 0.4],   // Io: sulphur yellow
+    [0.075, 2.75, 0xd9d2c3, 0.62, 2.3], // Europa: pale ice
+    [0.125, 3.5, 0x8d8378, 0.36, 4.1],  // Ganymede: grey-brown
+    [0.115, 4.5, 0x4f4a45, 0.2, 5.4],   // Callisto: dark and cratered
+  ];
+  const moonRoot = new THREE.Group();
+  moonRoot.rotation.set(0.12, 0, 0.06);
+  p.root.add(moonRoot);
+  const moons = MOONS.map(([rad, dist, hex, speed, a0]) => {
+    const g = new THREE.IcosahedronGeometry(1, 3);
+    const posA = g.getAttribute('position');
+    const cols = new Float32Array(posA.count * 3);
+    const base = new THREE.Color(hex), tmp = new THREE.Color();
+    for (let i = 0; i < posA.count; i++) {
+      const x = posA.getX(i), y = posA.getY(i), z = posA.getZ(i);
+      const n = 0.72 + 0.28 * (Math.sin(x * 9.1 + y * 5.3) * Math.sin(z * 7.7 - x * 3.9) * 0.5 + 0.5) + 0.12 * Math.sin(y * 21 + z * 13);
+      tmp.copy(base).multiplyScalar(n);
+      cols.set([tmp.r, tmp.g, tmp.b], i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, transparent: true, opacity: 0 });
+    const mesh = new THREE.Mesh(g, m);
+    mesh.scale.setScalar(rad);
+    moonRoot.add(mesh);
+    return { mesh, m, dist, speed, a0 };
+  });
+
   return {
     root: p.root,
     textures: [map],
     ready: () => ok,
-    setFade(f: number) { mat.uniforms.uFade.value = f; atmo.uniforms.uFade.value = f; },
-    tick(dt, el, spin, dy, mx, my) { mat.uniforms.uTime.value = el; p.move(dt, spin, dy, mx, my); },
-    load(m: BakeMsg) { fill(map, m.a); ok = true; },
+    setFade(f: number) {
+      mat.uniforms.uFade.value = f; atmo.uniforms.uFade.value = f;
+      for (const mo of moons) { mo.m.opacity = f; mo.mesh.visible = f > 0.01; }
+    },
+    tick(dt, el, spin, dy, mx, my) {
+      p.move(dt, spin * 1.5, dy, mx, my); // Jupiter turns fast
+      for (const mo of moons) {
+        const a = mo.a0 + el * 0.09 * mo.speed;
+        mo.mesh.position.set(Math.cos(a) * mo.dist, 0, Math.sin(a) * mo.dist);
+      }
+    },
+    load(m: BakeMsg) { replaceImage(map, m, m.a); ok = true; },
   } satisfies BodyHandle & Record<string, unknown>;
-}
-
-/* ----------------------- Gateway star (Contact) ----------------------- */
-export function createStar() {
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uFade: { value: 0 }, uTime: { value: 0 } },
-    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      precision highp float;
-      varying vec2 vUv; uniform float uFade, uTime;
-      void main(){
-        vec2 p = (vUv - .5)*2.;
-        float r = length(p), ang = atan(p.y, p.x);
-        float core = exp(-r*r*140.)*1.7;
-        float glow = exp(-r*6.)*.6;
-        float rays = pow(abs(sin(ang*6. + uTime*.05)), 26.)*exp(-r*3.4)*.5 + pow(abs(sin(ang*3. - uTime*.03)), 44.)*exp(-r*2.3)*.4;
-        float ring = exp(-pow((r - .6)*40., 2.))*.7 + exp(-pow((r - .76)*58., 2.))*.35;
-        vec3 c = vec3(1., .92, .78)*core + vec3(1., .55, .3)*glow + vec3(.72, .52, 1.)*ring*(.6 + .4*sin(ang*2. + uTime*.4)) + vec3(1., .76, .56)*rays;
-        c *= smoothstep(1., .84, r);
-        gl_FragColor = vec4(c*uFade, 1.);
-      }`,
-    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false,
-  });
-  const root = new THREE.Group();
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
-  quad.renderOrder = 3;
-  root.add(quad);
-  return {
-    root,
-    textures: [] as THREE.Texture[],
-    ready: () => true,
-    setFade(f: number) { mat.uniforms.uFade.value = f; },
-    tick(_dt: number, el: number) { mat.uniforms.uTime.value = el; },
-  } satisfies BodyHandle;
 }

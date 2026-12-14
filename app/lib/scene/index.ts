@@ -6,7 +6,7 @@ import { createMars } from './mars';
 import { createNebula } from './nebula';
 import { createDebris } from './debris';
 import { createGalaxy } from './galaxy';
-import { createCircuit, createEarth, createGas, createStar, startBaking, type BodyHandle } from './planets';
+import { createJupiter, createEarth, createGas, startBaking, type BodyHandle } from './planets';
 
 /** Where a planet is: x, y, size, spin speed, light height. */
 interface Pose {
@@ -49,7 +49,7 @@ const alphaForSize = (s: number) => smooth(clamp((s - 0.03) / 0.08, 0, 1)) * (1 
 
 /**
  * Starts the whole 3D backdrop on a canvas and returns a function that tears it down again.
- * The journey: a galaxy (home), then Earth, Mars, a ringed gas giant, a circuit world and a gateway star. Each body
+ * The journey: a galaxy (home), then Earth, Mars, a ringed gas giant, and Jupiter. Each body
  * has a timeline in `BODY_KEYS` (see `lib/sections.ts`) that is turned into scroll positions from the page layout.
  */
 export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: SceneOptions): () => void {
@@ -73,7 +73,7 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
   const galaxy = createGalaxy(scene);
   const debris = createDebris(scene, camera);
 
-  const earth = createEarth(LIGHT), gas = createGas(LIGHT), circuit = createCircuit(LIGHT), star = createStar();
+  const earth = createEarth(LIGHT), gas = createGas(LIGHT), jupiter = createJupiter(LIGHT);
   const marsHandle: BodyHandle = {
     root: marsGroup,
     textures: [],
@@ -90,9 +90,9 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
       moon.visible = bodies[1].cur.sf < 1.2;
     },
   };
-  const handles: Record<BodyId, BodyHandle> = { earth, mars: marsHandle, gas, circuit, star };
-  for (const id of ['earth', 'gas', 'circuit', 'star'] as const) scene.add(handles[id].root);
-  const bodies: Body[] = (['earth', 'mars', 'gas', 'circuit', 'star'] as const).map((id) => {
+  const handles: Record<BodyId, BodyHandle> = { earth, mars: marsHandle, gas, jupiter };
+  for (const id of ['earth', 'gas', 'jupiter'] as const) scene.add(handles[id].root);
+  const bodies: Body[] = (['earth', 'mars', 'gas', 'jupiter'] as const).map((id) => {
     const first = parsePose(BODY_KEYS[id][0].pose);
     return { id, handle: handles[id], spec: BODY_KEYS[id], keys: [], cur: { ...first }, alpha: 0, ready: 0, shown: false, warmed: false };
   });
@@ -103,9 +103,9 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
   // Painting the planet maps happens in a worker; each planet is told when its map is ready.
   const stopBaking = startBaking({
     earth: (m) => earth.load(m),
-    earthHi: (m) => { earth.loadHi(m); uploadQueue.push(earth.textures[0]); },
+    earthHi: (m) => { earth.loadHi(m); uploadQueue.push(...earth.textures); },
     gas: (m) => gas.load(m),
-    circuit: (m) => circuit.load(m),
+    jupiter: (m) => jupiter.load(m),
   });
   const uploadQueue: THREE.Texture[] = [];
   const queued = new Set<BodyId>();
@@ -187,7 +187,7 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
   let last = performance.now(), el = 0;
   let prevY = window.scrollY, lean = 0, accT = 0, accN = 0, settleUntil = performance.now() + 4000; // ignore start-up
   // The intro fade only starts once the first frame has really been drawn (shader compiling can take a while)
-  // and the galaxy picture is ready, so it appears once, already looking right, instead of changing under you.
+  // and the galaxy is ready, so it appears once, already looking right, instead of changing under you.
   const IMAGE_WAIT_MS = 5000;
   let firstFrameT = -1, fadeStartT = -1, mapRequested = false;
   const motion = reducedMotion ? 0.25 : 1;
@@ -216,9 +216,14 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
 
   let raf = 0;
   const FRAME_MS = 1000 / 60 - 1.5;
+  const IDLE_FRAME_MS = 1000 / 24; // when nobody is interacting, ease off to save battery and heat
+  const IDLE_AFTER_MS = 15000;
+  let lastInput = performance.now();
+  const poke = () => { lastInput = performance.now(); };
   function frame(now: number) {
     // Hold a steady 60 frames a second. On 120 Hz screens an uncapped loop swings between fast and slow, which feels worse.
-    if (now - last < FRAME_MS) {
+    const idle = now - lastInput > IDLE_AFTER_MS;
+    if (now - last < (idle ? IDLE_FRAME_MS : FRAME_MS)) {
       raf = requestAnimationFrame(frame);
       return;
     }
@@ -307,7 +312,7 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
 
     // Home: the galaxy zooms towards its core over the first screen of scrolling.
     const heroH = Math.max(1, heroEl?.offsetHeight ?? H);
-    const galaxyAlpha = galaxy.update({ progress: scrollY / (heroH * 0.9), el, fade, aspect: W / H, mx, my });
+    const galaxyAlpha = galaxy.update({ progress: scrollY / (heroH * 0.9), el, fade, aspect: W / H, mx, my, px: renderer.getPixelRatio() * clamp(H / 900, 0.6, 1.5) });
     nebula.mesh.visible = galaxyAlpha < 0.995; // nothing to see behind a fully opaque galaxy
     nebula.update({ y: scrollY + H / 2, el, fade, H, mx, my, narrow });
     debris.update(dt, el, { H, narrow, comets: !reducedMotion });
@@ -329,7 +334,8 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
 
     // Adaptive resolution. Only ever steps DOWN, and waits after each change: moving both ways made it flip back and
     // forth, and every change reallocates the canvas (a hitch plus a visible change of sharpness).
-    if (now > settleUntil) {
+    if (idle) { accT = 0; accN = 0; } // slow idle frames are on purpose, not a sign of a weak device
+    if (now > settleUntil && !idle) {
       accT += dtReal;
       accN++;
       if (accN === 45) {
@@ -351,6 +357,23 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
   window.addEventListener('resize', measure);
   window.addEventListener('load', measure);
   window.addEventListener('pointermove', onPointer);
+  for (const ev of ['scroll', 'wheel', 'keydown', 'pointerdown', 'touchstart'] as const) window.addEventListener(ev, poke, { passive: true });
+  window.addEventListener('pointermove', poke, { passive: true });
+  // A tab in the background draws nothing at all: stop the loop outright and pick up cleanly when it is shown again.
+  const onVisibility = () => {
+    if (document.hidden) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    } else if (!raf) {
+      last = performance.now();
+      lastInput = last;
+      settleUntil = last + 1500;
+      accT = 0;
+      accN = 0;
+      raf = requestAnimationFrame(frame);
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
   // The page can change height after mount (e.g. the sideways-scroll section sizes itself), so re-measure.
   const resizeObserver = new ResizeObserver(measure);
   resizeObserver.observe(document.body);
@@ -359,6 +382,8 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
 
   return () => {
     cancelAnimationFrame(raf);
+    document.removeEventListener('visibilitychange', onVisibility);
+    for (const ev of ['scroll', 'wheel', 'keydown', 'pointerdown', 'touchstart', 'pointermove'] as const) window.removeEventListener(ev, poke);
     timers.forEach(clearTimeout);
     resizeObserver.disconnect();
     stopBaking();
@@ -372,8 +397,8 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
       else mat?.dispose?.();
     });
-    [earth, gas, circuit].forEach((p) => p.textures.forEach((t) => t.dispose()));
-    galaxy.texture.dispose();
+    [earth, gas, jupiter].forEach((p) => p.textures.forEach((t) => t.dispose()));
+    galaxy.dispose();
     disposeMap();
     renderer.dispose();
   };
