@@ -9,12 +9,12 @@ export function Work() {
   return (
     <section {...sectionProps('work')} className="vstack">
       <div className="vsintro">
-        <div className="label">Selected missions</div>
+        <div className="label">Projects · Case studies</div>
         <h2>
           Proven on real <em>launches.</em>
         </h2>
         <p className="lead">
-          A few placeholder case studies to show how this section will look &mdash; we&rsquo;ll swap in your real work.
+          A selection of projects and the results they delivered. These are sample case studies for now; we&rsquo;ll swap in your real work.
         </p>
       </div>
       <div className="mcards" id="mcards">

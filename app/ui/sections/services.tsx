@@ -1,37 +1,37 @@
 import type { CSSProperties } from 'react';
-import { services, stats } from '@/lib/data';
+import { ButtonLink } from '../components/button';
+import { audiences, services } from '@/lib/data';
 import { sectionProps } from '@/lib/sections';
-import './stats.css';
+import './services.css';
 
 const d = (s: string) => ({ '--d': s }) as CSSProperties;
 
-/** The sand-coloured panel: numbers on the left, "what we build" on the right. */
-export function Stats() {
+/** Services: who we help and what we build, on the sand-coloured panel. Mars rises behind it. */
+export function Services() {
   return (
-    <section {...sectionProps('stats')}>
+    <section {...sectionProps('services')}>
       <div className="panel">
         <div className="pgrid">
           <div>
-            <div className="label reveal">Mission log</div>
+            <div className="label reveal">Services · Solutions we deliver</div>
             <h2 className="reveal" style={d('.1s')}>
-              Proven in <em>flight.</em>
+              Solutions for every stage of <em>growth.</em>
             </h2>
             <p className="sub reveal" style={d('.2s')}>
-              A few numbers from the missions we&rsquo;ve flown so far.
+              Whether you need one custom system or a full product team, we plan, build, launch and look after software
+              that does real work for your business.
             </p>
-            <div className="statgrid">
-              {stats.map((s, i) => (
-                <div className="stat reveal" style={i ? d(`${i * 0.1}s`) : undefined} key={s.label}>
-                  <b>
-                    <span data-count={s.value} data-dec={s.decimals} data-suffix={s.suffix}>
-                      0
-                    </span>
-                  </b>
-                  <small>{s.label}</small>
+            <div className="who reveal" style={d('.3s')}>
+              {audiences.map((a) => (
+                <div key={a.who}>
+                  <b>{a.who}</b>
+                  <span>{a.what}</span>
                 </div>
               ))}
             </div>
-            <p className="note reveal">Placeholder numbers</p>
+            <ButtonLink href="#contact" className="reveal" style={d('.4s')}>
+              Book a consultation
+            </ButtonLink>
           </div>
           <div className="build">
             <h3 className="reveal">What we build</h3>

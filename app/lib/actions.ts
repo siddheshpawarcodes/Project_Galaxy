@@ -52,7 +52,7 @@ async function deliver({ name, email, message }: ContactInput): Promise<void> {
 export async function sendContactMessage(_prev: ContactState, formData: FormData): Promise<ContactState> {
   // Honeypot: real people never see or fill this field. Pretend success so bots learn nothing.
   if (String(formData.get('company') ?? '').trim() !== '') {
-    return { status: 'success', message: 'Transmission received — we will be in touch shortly.' };
+    return { status: 'success', message: 'Thank you, we have received your message and will be in touch shortly.' };
   }
 
   const raw = {
@@ -82,5 +82,5 @@ export async function sendContactMessage(_prev: ContactState, formData: FormData
     console.error('[contact] delivery failed', err);
     return { status: 'error', message: 'We could not send your message just now. Please try again in a moment.', values: raw };
   }
-  return { status: 'success', message: 'Transmission received — we will be in touch shortly.' };
+  return { status: 'success', message: 'Thank you, we have received your message and will be in touch shortly.' };
 }

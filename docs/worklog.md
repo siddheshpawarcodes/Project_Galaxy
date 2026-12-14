@@ -5,6 +5,11 @@ current. Add a dated entry for every meaningful change. No secrets, personal det
 
 ## Open items
 
+- [ ] **Branch `feature/galaxy-journey` is not merged to `main` yet** (so it is not live). Review it, then merge.
+- [ ] Confirm the galaxy picture's licence allows public-website use.
+- [ ] Replace placeholder tech stack (`stack` in `data.ts`), pillars, audiences and company name.
+- [ ] Real-device check of the new scenes (Earth/gas/circuit shaders, texture worker, memory on phones).
+
 - [ ] **Contact form on GitHub Pages is not connected.** Create a form (Formspree / Web3Forms), add its URL as the repo
       variable `FORM_ENDPOINT` (Settings → Secrets and variables → Actions → Variables), re-run the workflow.
 - [ ] Replace placeholders: company name (`app/lib/site.ts`), three case studies, four statistics (`app/lib/data.ts`),
@@ -55,10 +60,21 @@ deeper tint. Checked on the desktop hero and header. Pushed and deployed. (`ac78
 **Agent documentation** — added `AGENTS.md`, `CLAUDE.md`, `docs/architecture.md` and this log so any AI agent can
 get up to speed from the repo alone.
 
+**Galaxy journey (branch `feature/galaxy-journey`)** — new brief: a software company site that is a cinematic trip through
+Home (galaxy picture) → Capabilities (Earth) → Services (Mars + delivery steps) → Projects (ringed gas giant) → About
+(circuit world) → Contact (gateway star). Replaced the single-Mars scene with a body/timeline system
+(`BODY_KEYS`), added `galaxy.ts`, `planets.ts` and a worker-baked texture pipeline (`bake.ts`), planets became
+alpha-blended. Copy now says "software" plainly: new headline, eyebrow, tech chips, floating code/dashboard/deploy cards,
+menu Capabilities · Services · Projects · About · Contact, new Services panel and About section (stats moved there).
+Verified: typecheck, static build, dev and built site in a software-rendered browser (each destination, 375 px phone
+layout with no horizontal overflow). Not verified: smoothness and memory on a real GPU/phone.
+
 ## Lessons learned (short)
 
 - Profile before optimising: the planet shader, not the geometry, was the bottleneck.
 - Anything that clears or resizes the canvas shows as flicker; anything that blurs the canvas costs a lot.
 - Preview browsers without a GPU are only good for correctness, not smoothness.
 - Test phone layouts in a 375 px iframe and compare `scrollWidth` to the viewport width.
+- A bundler-managed Web Worker (`new Worker(new URL(...))`) never started in Next's dev server; a worker built from a
+  self-contained function's source text works everywhere.
 - GitHub needs Pages enabled (Source: GitHub Actions) *before* the first deploy can succeed.

@@ -16,8 +16,7 @@
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-weight:300;overflow-x:hidden;-webkit-font-smoothing:antialiased}
 #scene{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
-.fallback-mars{display:none;position:fixed;z-index:0;left:50%;top:-60vh;width:190vw;aspect-ratio:1;transform:translateX(-50%);border-radius:50%;
-  background:radial-gradient(circle at 50% 80%,#f08a50,#a8431f 40%,#3a130a 75%);box-shadow:0 40px 160px rgba(238,106,58,.45)}
+.fallback-mars{display:none;position:fixed;z-index:0;inset:0;background:#000 center/cover no-repeat}
 body.nogl .fallback-mars{display:block}
 main{position:relative;z-index:5}
 section{position:relative;min-height:100vh;min-height:100svh;display:flex;align-items:center;padding:0 9vw}

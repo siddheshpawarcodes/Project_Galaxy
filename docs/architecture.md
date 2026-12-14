@@ -4,9 +4,13 @@ How the page and the 3D scene fit together, and why the performance rules in `AG
 
 ## Page structure
 
-`app/page.tsx` renders the sections in order; `app/lib/sections.ts` (`SECTIONS`) lists the same sections with the
-side-dot label and a **Mars key** per section (`"x,y,size,spin,light"`). Header, mission ticker, side dot-nav and the
+`app/page.tsx` renders the sections in order; `app/lib/sections.ts` lists the same sections (`SECTIONS`, with the side-dot label) and the
+**timeline of every celestial body** (`BODY_KEYS`, see "The journey" below). Header, mission ticker, side dot-nav and the
 space canvas sit above/behind the content. Text comes from `app/lib/data.ts`.
+
+Sections, in order: `hero` (Home) · `capabilities` (sideways cards) · `services` (sand panel) · `ignition`, `liftoff`,
+`orbit`, `landing`, `mission` (the delivery steps, still part of Services in the dot nav) · `work` (Projects, stacking
+cards) · `about` · `contact`.
 
 Chapter sections (Ignition, Liftoff, Orbit, Mission) share `ui/sections/chapter-section.tsx` and
 `ui/components/chapter.css`: text on one side, an SVG/code "visual" on the other. Under 980 px wide they stack
@@ -19,19 +23,37 @@ If WebGL is missing, a CSS planet is shown. `prefers-reduced-motion` slows the s
 
 | File | Role |
 |---|---|
-| `index.ts` | Renderer, camera, render loop, scroll → Mars keyframes, adaptive resolution, intro fade, launch shake |
-| `mars.ts` | Planet `ShaderMaterial`s: `marsMat` (fully generated surface) and `marsFast` (light, uses the real texture) |
-| `nebula.ts` | Full-screen background shader (colour palettes per section) |
+| `index.ts` | Renderer, camera, render loop, per-body scroll timelines, adaptive resolution, intro fade, launch shake |
+| `galaxy.ts` | Home backdrop: full-screen textured quad (`public/textures/galaxy.jpg`) that zooms into the galaxy core |
+| `planets.ts` | Earth, gas giant (+ rings), circuit world, gateway star; starts the texture worker |
+| `bake.ts` | Self-contained function whose source becomes a Web Worker that paints Earth/gas/circuit maps |
+| `mars.ts` | Mars `ShaderMaterial`s: `marsMat` (fully generated surface) and `marsFast` (light, uses the real texture) |
+| `nebula.ts` | Full-screen background shader (colour palettes per section); hidden while the galaxy is opaque |
 | `debris.ts` | Asteroids (triplanar-textured rock material) and comets |
 | `palettes.ts` | Nebula colours per section |
 | `state.ts` | `launchFx` — values the launch button writes and the scene reads each frame |
 | `math.ts` | Tiny helpers |
 
+### The journey (bodies and timelines)
+
+`BODY_KEYS` in `lib/sections.ts` gives each body (`earth`, `mars`, `gas`, `circuit`, `star`) a list of keys: an anchor
+(`section`, `section:start`, `section:end`) and a pose `"x,y,size,spin,light"`. `index.ts` turns anchors into scroll
+positions (`measure()`), glides each body between its keys (size in multiples, so a speck grows smoothly into a
+planet), and derives visibility from size alone (`alphaForSize`: invisible when tiny, fading out when huge). A tiny
+first key = the planet approaches from far away; a huge last key = we fly into it. Home: `galaxy.update()` zooms the
+picture towards its core over the first screen while Earth grows out of that spot. On a narrow phone a mid-sized
+planet is shown small at the top unless a key supplies a `narrow` pose.
+
+Planet maps (equirectangular, from 3D noise so there is no seam): Earth 1024×512 first, then a sharper 2048×1024
+colour map replaces it; gas giant 512×256; circuit world 1024×512 (the circuit traces themselves are drawn analytically
+in the fragment shader so they stay crisp). In development `window.__space.bodies` exposes body state for debugging.
+
 ### Mars surface
 
-NASA/JPL/USGS Viking colour mosaic (`public/textures/mars-color.jpg`, public domain, 3840×1920). It loads after first
-paint. While it loads, `marsMat` draws a generated surface; once ready the scene swaps to `marsFast` **under one
-hidden frame** and fades the real map in over ~2.8 s (waits up to 5 s for the map, otherwise stays generated).
+NASA/JPL/USGS Viking colour mosaic (`public/textures/mars-color.jpg`, public domain, 3840×1920). It starts loading once the home
+screen has faded in. While it loads, `marsMat` draws a generated surface; once ready, and while Mars is out of sight,
+the scene swaps to `marsFast` (and pre-compiles it). If Mars is already on screen when the map arrives, the real map is
+blended in first.
 `marsFast` shares the `uLight`, `uFade`, `uMap` uniform objects with `marsMat`, so the swap is seamless.
 
 ### Asteroids

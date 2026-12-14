@@ -7,9 +7,9 @@ export function Contact() {
   return (
     <section {...sectionProps('contact')}>
       <div className="content">
-        <div className="label reveal">Start your mission</div>
+        <div className="label reveal">Contact · Start a project</div>
         <h2 className="reveal" style={{ '--d': '.1s' } as React.CSSProperties}>
-          Tell us about your <em>idea.</em>
+          Tell us what you want to <em>build.</em>
         </h2>
         <ContactForm />
         <footer>

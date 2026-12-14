@@ -4,8 +4,8 @@ import { useEffect, useRef } from 'react';
 import './space.css';
 
 /**
- * The fixed 3D backdrop (Mars, nebula, asteroids, comets). Three.js is loaded on demand, after the page has
- * rendered. If WebGL is unavailable we add `nogl` to <body>, which shows the plain CSS planet instead.
+ * The fixed 3D backdrop (galaxy, planets, nebula, asteroids, comets). Three.js is loaded on demand, after the page has
+ * rendered. If WebGL is unavailable we add `nogl` to <body>, which shows the plain galaxy picture instead.
  */
 export function SpaceCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -36,7 +36,7 @@ export function SpaceCanvas() {
   return (
     <>
       <canvas id="scene" ref={ref} aria-hidden="true" />
-      <div className="fallback-mars" aria-hidden="true" />
+      <div className="fallback-mars" aria-hidden="true" style={{ backgroundImage: `url(${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/textures/galaxy.jpg)` }} />
     </>
   );
 }

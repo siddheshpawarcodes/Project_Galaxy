@@ -1,7 +1,8 @@
 # Windomaker website
 
-A space-themed company site: a rotating Mars, nebula backdrop, drifting asteroids and comets, and a scroll story
-called **"Launch your business"** (Ignition → Liftoff → Orbit → Landing → Mission control → Contact).
+A space-themed site for a software development company. Scrolling is a journey through a galaxy picture (Home),
+Earth (Capabilities), Mars (Services and the delivery steps), a ringed gas giant (Projects), an artificial circuit
+world (About) and a gateway star (Contact), with drifting asteroids and comets throughout.
 
 "Windomaker" is a **placeholder name**. Change it in [`app/lib/site.ts`](app/lib/site.ts).
 
@@ -31,12 +32,12 @@ app/
     space/                  3D canvas, shooting stars, launch button, scroll effects
     components/             button, chip list, glass frame
   lib/                      everything that is not visible
-    data.ts                 ALL page text: chapters, capabilities, projects, stats, services
+    data.ts                 ALL page text: chapters, capabilities, projects, stats, services, audiences, tech stack, pillars
     site.ts                 company name, description, menu links
-    sections.ts             section ids, side-dot labels, where Mars sits in each section
+    sections.ts             section ids, side-dot labels, where each planet sits in each section (BODY_KEYS)
     definitions.ts          types + contact form validation (zod)
     actions.ts              server action that sends the contact message
-    scene/                  Three.js: mars.ts, nebula.ts, debris.ts, palettes.ts, index.ts
+    scene/                  Three.js: index.ts, galaxy.ts, planets.ts, bake.ts, mars.ts, nebula.ts, debris.ts, palettes.ts
     hooks/                  scroll behaviours (reveal, count-up, sideways cards, stacking cards)
 docs/                       how to change content, how to deploy
 ```

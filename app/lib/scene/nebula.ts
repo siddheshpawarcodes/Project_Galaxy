@@ -160,5 +160,5 @@ export function createNebula(scene: THREE.Scene) {
     nebMat.uniforms.uAsp.value = aspect;
   }
 
-  return { measure, update, setAspect };
+  return { measure, update, setAspect, mesh: nebula };
 }

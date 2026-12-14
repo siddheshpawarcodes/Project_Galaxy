@@ -1,0 +1,20 @@
+/* About: text on the left, the circuit world on the right (drawn by the 3D scene) */
+#about{padding-top:11vh;padding-bottom:9vh}
+#about h2{margin-bottom:18px}
+#about p.lead{margin-bottom:22px}
+#about .content{max-width:640px}
+.pillars{display:grid;gap:10px;margin-bottom:28px}
+.pillar{display:grid;grid-template-columns:110px 1fr;gap:16px;padding:13px 18px;border-radius:14px;border:1px solid rgba(255,190,150,.28);background:rgba(10,7,14,.86)}
+.pillar b{font-family:var(--display);font-weight:600;font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;color:#ffb48a}
+.pillar span{font-size:14px;line-height:1.55;color:var(--mute)}
+.astats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.astat{border-top:1.5px solid rgba(246,241,234,.3);padding-top:16px}
+.astat b{display:block;font-family:var(--display);font-weight:500;font-size:clamp(24px,2.6vw,40px);line-height:1;letter-spacing:-.01em;text-shadow:0 2px 20px rgba(0,0,0,.6)}
+.astat small{display:block;margin-top:12px;font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+.anote{margin-top:20px;font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:rgba(246,241,234,.4)}
+
+@media (max-width: 820px) {
+  #about { align-items: flex-end; padding-top: 30vh; }
+  .pillar { grid-template-columns: 1fr; gap: 6px; }
+  .astats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 18px; }
+}

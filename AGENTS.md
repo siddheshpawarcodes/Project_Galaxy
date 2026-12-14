@@ -6,9 +6,11 @@ Read this file first, then [docs/architecture.md](docs/architecture.md) and [doc
 ## What this is
 
 A premium, space-themed marketing site for a software/web-solutions company (placeholder name **Windomaker**).
-A real Mars (NASA/JPL/USGS map) fills the screen and moves between sections while a scroll story, "Launch your
-business" (Ignition → Liftoff → Orbit → Landing → Mission control → Contact), plays out over a nebula with asteroids
-and comets. Palette: black, white, Mars-rust orange, one Sand panel.
+Scrolling is a journey through six destinations, each a different 3D environment: **Home** (a spiral-galaxy photo that
+zooms into its core) → **Capabilities** (Earth) → **Services** (Mars with the NASA/JPL/USGS map, plus the five delivery
+steps Discovery → Support) → **Projects** (violet ringed gas giant) → **About** (an artificial "circuit world") →
+**Contact** (a gateway star over a nebula). The copy must say plainly that this is a software company. Palette: black,
+white, rust-orange accent, one Sand panel (Services).
 
 - **Live:** https://siddheshpawarcodes.github.io/Project_Mars/
 - **Repo:** https://github.com/siddheshpawarcodes/Project_Mars (must stay **public** for free GitHub Pages)
@@ -50,10 +52,11 @@ See the tree in [README.md](README.md). The short version:
 | To change | Edit |
 |---|---|
 | Any page text, projects, stats | `app/lib/data.ts` (and `app/lib/site.ts` for name/menu) |
-| Section order / where Mars sits per section | `app/lib/sections.ts` + `app/page.tsx` |
+| Section order; where each planet sits / flies per section | `app/lib/sections.ts` (`BODY_KEYS`) + `app/page.tsx` |
 | Colours, fonts, tokens | top of `app/globals.css` |
 | Buttons (orange glass) | `app/ui/components/components.css` |
-| Hero | `app/ui/sections/hero.tsx` + `hero.css` |
+| Hero (headline, product cards, tech chips) | `app/ui/sections/hero.tsx` + `hero.css` |
+| Services panel / About | `app/ui/sections/services.*`, `about.*` |
 | Chapter layout (text + visual) incl. phone stacking | `app/ui/components/chapter.css` |
 | 3D scene | `app/lib/scene/*` (see architecture doc) |
 
@@ -65,12 +68,17 @@ See the tree in [README.md](README.md). The short version:
    resolution step *up* again. Both clear the canvas and cause visible flicker, every 2–3 s on phones.
 3. **No `Math.random()` per frame** for motion (launch shake uses smooth sin sums).
 4. **Don't change a material while it is visible.** New shaders are pre-warmed (`renderer.compile`) and the Mars
-   material swap happens under one hidden frame.
+   material swap happens under one hidden frame. Planet maps are painted in a Web Worker (`scene/bake.ts`) and
+   uploaded one texture per frame while the planet is out of sight; a planet stays hidden until its map is ready.
 5. **Responsive rules must live in the same stylesheet as the base rule** (or later in the cascade). A phone
    rule in `globals.css` was silently overridden by `chapter.css` and broke the phone layout.
 6. Text over the bright planet needs a dark local glow (`.hero-copy::before`) plus text-shadow; `--mute` is
    deliberately bright (.84). Check contrast over Mars when editing copy colours.
-7. Don't leak personal data: commits use the generic identity "Windomaker Dev"; no emails, tokens or local paths
+7. Planets are alpha-blended (`transparent: true`, output `vec4(colour, uFade)`) so a distant planet fades in over the
+   galaxy instead of showing as a black dot. Bigger bodies get a small z offset so overlapping planets sort correctly.
+8. `bake.ts` must stay completely self-contained (no imports, no outer references): its source text becomes the
+   worker. A bundler-managed worker file did not start in Next's dev server.
+9. Don't leak personal data: commits use the generic identity "Windomaker Dev"; no emails, tokens or local paths
    in the repo.
 
 ## Git and publishing
@@ -90,6 +98,12 @@ See the tree in [README.md](README.md). The short version:
   reports odd `innerWidth`). Check `document.documentElement.scrollWidth` equals the viewport width in every section.
 - A transient `next/font` Google Fonts error can appear in a normal build in some sandboxes; the static build and CI
   have been fine. Retry before investigating.
+
+## Assets
+
+- `public/textures/mars-color.jpg` — NASA/JPL/USGS Viking mosaic (public domain).
+- `public/textures/galaxy.jpg` — spiral-galaxy picture the owner supplied (resized to 2048 px). **The owner should confirm
+  they hold a licence that allows use on a public website.**
 
 ## Open items
 

@@ -118,8 +118,9 @@ export function createMars(scene: THREE.Scene, LIGHT: THREE.Vector3) {
         vec3 lit = col*(.035 + diff*1.9);
         lit += vec3(1.0,.52,.26)*rim*(.25 + 1.5*lim);
         lit = 1.0 - exp(-lit*1.0);
-        gl_FragColor = vec4(lit*uFade, 1.0);
-      }`
+        gl_FragColor = vec4(lit, uFade);
+      }`,
+    transparent: true
   });
   // Lightweight version used once the real map is showing. The generated craters and canyons are hidden by then
   // anyway, so skipping them makes the planet several times cheaper to draw (this was most of the frame time).
@@ -165,8 +166,9 @@ export function createMars(scene: THREE.Scene, LIGHT: THREE.Vector3) {
         vec3 lit = col*(.035 + diff*1.9);
         lit += vec3(1.0,.52,.26)*rim*(.25 + 1.5*lim);
         lit = 1.0 - exp(-lit);
-        gl_FragColor = vec4(lit*uFade, 1.0);
-      }`
+        gl_FragColor = vec4(lit, uFade);
+      }`,
+    transparent: true
   });
   const atmoMat = new THREE.ShaderMaterial({
     uniforms:{uLight:{value:LIGHT}, uFade:{value:0}},
@@ -183,28 +185,31 @@ export function createMars(scene: THREE.Scene, LIGHT: THREE.Vector3) {
     side:THREE.BackSide, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false
   });
 
-  // Real Mars map (public domain: NASA / JPL / USGS Viking colour mosaic). Loaded after the page is up;
-  // until it arrives, and if it fails, the generated surface is shown.
+  // Real Mars map (public domain: NASA / JPL / USGS Viking colour mosaic). Until it arrives, and if it fails,
+  // the generated surface is shown.
   const mapState = { ready: false };
   let mapTexture: THREE.Texture | null = null;
-  new THREE.TextureLoader().load(
-    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/textures/mars-color.jpg`,
-    (t) => {
-      t.anisotropy = 8;
-      t.needsUpdate = true;
-      mapTexture = t;
-      marsMat.uniforms.uMap.value = t;
-      mapState.ready = true;
-    },
-    undefined,
-    () => console.warn('Mars map could not be loaded; using the generated surface.'),
-  );
+  /** Starts downloading the map. The scene calls this once the first screen is up, so it never competes with it. */
+  const loadMap = () => {
+    new THREE.TextureLoader().load(
+      `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/textures/mars-color.jpg`,
+      (t) => {
+        t.anisotropy = 8;
+        t.needsUpdate = true;
+        mapTexture = t;
+        marsMat.uniforms.uMap.value = t;
+        mapState.ready = true;
+      },
+      undefined,
+      () => console.warn('Mars map could not be loaded; using the generated surface.'),
+    );
+  };
   const disposeMap = () => mapTexture?.dispose();
 
   const group = new THREE.Group(); scene.add(group);
   const tilt = new THREE.Group(); tilt.rotation.z = .44; group.add(tilt);
   const mars = new THREE.Mesh(new THREE.SphereGeometry(1,192,128), marsMat); tilt.add(mars);
-  const atmo = new THREE.Mesh(new THREE.SphereGeometry(1.1,64,48), atmoMat); group.add(atmo);
+  const atmo = new THREE.Mesh(new THREE.SphereGeometry(1.1,64,48), atmoMat); atmo.renderOrder = 1; group.add(atmo);
 
   const sun = new THREE.DirectionalLight(0xffe6d0, 2.6); scene.add(sun);
   scene.add(new THREE.AmbientLight(0x331a10, .5));
@@ -220,5 +225,5 @@ export function createMars(scene: THREE.Scene, LIGHT: THREE.Vector3) {
   const stars = new THREE.Points(sg, new THREE.PointsMaterial({color:0xffffff, size:.42, sizeAttenuation:true, transparent:true, opacity:.8}));
   scene.add(stars);
 
-  return { group, tilt, mars, moon, stars, sun, marsMat, marsFast, atmoMat, mapState, disposeMap };
+  return { group, tilt, mars, moon, stars, sun, marsMat, marsFast, atmoMat, mapState, loadMap, disposeMap };
 }

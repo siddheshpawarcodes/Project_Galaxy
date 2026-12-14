@@ -48,7 +48,7 @@ export function ContactForm() {
         <p className="ferr" role="alert">{state.message}</p>
       )}
       <Button type="submit" disabled={pending}>
-        {pending ? 'Sending…' : 'Send transmission'}
+        {pending ? 'Sending…' : 'Send enquiry'}
       </Button>
     </form>
   );

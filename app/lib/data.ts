@@ -5,7 +5,7 @@ import type { Capability, Chapter, Gauge, Project, Service, Stat } from './defin
 export const chapters: Record<'ignition' | 'liftoff' | 'orbit' | 'landing' | 'mission', Chapter> = {
   "ignition": {
     "num": "01",
-    "label": "Ignition · Discovery",
+    "label": "Step 01 · Discovery",
     "title": "Every mission starts with a",
     "accent": "spark.",
     "after": "",
@@ -19,7 +19,7 @@ export const chapters: Record<'ignition' | 'liftoff' | 'orbit' | 'landing' | 'mi
   },
   "liftoff": {
     "num": "02",
-    "label": "Liftoff · Design",
+    "label": "Step 02 · Design",
     "title": "Design that leaves the",
     "accent": "ground.",
     "after": "",
@@ -33,7 +33,7 @@ export const chapters: Record<'ignition' | 'liftoff' | 'orbit' | 'landing' | 'mi
   },
   "orbit": {
     "num": "03",
-    "label": "Orbit · Development",
+    "label": "Step 03 · Development",
     "title": "Built to stay in",
     "accent": "orbit.",
     "after": "",
@@ -47,7 +47,7 @@ export const chapters: Record<'ignition' | 'liftoff' | 'orbit' | 'landing' | 'mi
   },
   "landing": {
     "num": "04",
-    "label": "Landing · Launch",
+    "label": "Step 04 · Launch",
     "title": "Three. Two. One.",
     "accent": "Live.",
     "after": "",
@@ -57,7 +57,7 @@ export const chapters: Record<'ignition' | 'liftoff' | 'orbit' | 'landing' | 'mi
   },
   "mission": {
     "num": "05",
-    "label": "Mission control · Support",
+    "label": "Step 05 · Support",
     "title": "We don’t disappear after",
     "accent": "launch.",
     "after": "",
@@ -76,7 +76,7 @@ export const capabilities: Capability[] = [
     "id": "web",
     "num": "01",
     "tag": "Web",
-    "title": "Websites that perform",
+    "title": "Web platforms",
     "text": "Fast, accessible, search-ready sites that turn visitors into customers.",
     "chips": [
       "Design systems",
@@ -88,8 +88,8 @@ export const capabilities: Capability[] = [
     "id": "apps",
     "num": "02",
     "tag": "Apps",
-    "title": "Web apps & portals",
-    "text": "Dashboards, client portals and internal tools your team will actually enjoy using.",
+    "title": "Web & mobile apps",
+    "text": "Dashboards, client portals, SaaS products and internal tools your team will actually enjoy using.",
     "chips": [
       "Dashboards",
       "Portals",
@@ -112,8 +112,8 @@ export const capabilities: Capability[] = [
     "id": "devices",
     "num": "04",
     "tag": "Devices",
-    "title": "Mobile-ready, always",
-    "text": "Every screen, every device — responsive by default and app-like where it counts.",
+    "title": "Cross-platform delivery",
+    "text": "One product, every screen: responsive, installable and fast on whatever device your customers hold.",
     "chips": [
       "Responsive",
       "PWA",
@@ -211,18 +211,35 @@ export const projects: Project[] = [
 
 export const stats: Stat[] = [
   { value: 120, suffix: '+', label: 'Projects launched' },
-  { value: 8, label: 'Years in orbit' },
+  { value: 8, label: 'Years of engineering' },
   { value: 40, suffix: '+', label: 'Clients served' },
   { value: 99.9, decimals: 1, suffix: '%', label: 'Uptime' },
 ];
 
 export const services: Service[] = [
-  { title: 'Websites & landing pages', text: 'Fast, beautiful and search-ready.' },
-  { title: 'Web apps & portals', text: 'Dashboards, client portals, internal tools.' },
-  { title: 'Custom software', text: 'Built around how your business really works.' },
-  { title: 'E-commerce', text: 'Stores that convert and scale.' },
-  { title: 'Integrations & APIs', text: 'Connect the tools you already use.' },
-  { title: 'Care & support', text: 'Hosting, monitoring and steady updates.' },
+  { title: 'Custom software development', text: 'Software shaped around how your business really works.' },
+  { title: 'Web & mobile applications', text: 'Platforms, portals and apps your customers and teams rely on.' },
+  { title: 'Digital transformation', text: 'Modernise legacy systems and automate manual work, safely.' },
+  { title: 'Product engineering for startups', text: 'A technology partner to take your product from MVP to scale.' },
+  { title: 'Cloud, DevOps & integrations', text: 'Secure hosting, automated releases and connected systems.' },
+  { title: 'Support & maintenance', text: 'Monitoring, updates and steady improvement after launch.' },
+];
+
+/** Who the work is for. Shown on the Services panel. */
+export const audiences = [
+  { who: 'Businesses', what: 'Custom software that fits the way you work.' },
+  { who: 'Startups', what: 'An engineering partner to build and scale your product.' },
+  { who: 'Enterprises', what: 'Digital transformation without the disruption.' },
+];
+
+/** Technologies shown under the hero. Placeholder list: replace with the stack you really use. */
+export const stack = ['React', 'Next.js', 'Node.js', 'Python', '.NET', 'Cloud', 'AI'];
+
+/** The three pillars on the About section. */
+export const pillars = [
+  { title: 'Identity', text: 'Senior engineers, designers and product thinkers who stay hands-on from first workshop to final release.' },
+  { title: 'Vision', text: 'Software that makes ambitious businesses faster, simpler and better connected to their customers.' },
+  { title: 'Expertise', text: 'Web, mobile, cloud and AI, with security, performance and quality built in from day one.' },
 ];
 
 export const gauges: Gauge[] = [

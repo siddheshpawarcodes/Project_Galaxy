@@ -6,7 +6,7 @@ import { SvgDefs } from '../visuals/svg-defs';
 import './capabilities.css';
 
 /**
- * Mars shrinks away and the cards slide in from the right. The pinning and sideways travel are driven by
+ * Earth settles at the top and the cards slide in from the right. The pinning and sideways travel are driven by
  * `useHorizontalScroll` (see `lib/hooks`), which finds the elements by the ids used here.
  */
 export function Capabilities() {
@@ -16,12 +16,12 @@ export function Capabilities() {
       <div className="hpin">
         <div className="htrack" id="htrack">
           <div className="hintro">
-            <div className="label">Capabilities · What we do</div>
+            <div className="label">Capabilities · Technical expertise</div>
             <h2>
-              Everything you need to <em>reach orbit.</em>
+              Engineering depth across the <em>whole stack.</em>
             </h2>
             <p className="lead">
-              Six disciplines, one crew. Keep scrolling and the toolkit we bring to every mission slides past.
+              Six disciplines, one team. Keep scrolling to see the technical toolkit we bring to every build.
             </p>
             <div className="hhint">Keep scrolling</div>
           </div>
@@ -45,12 +45,12 @@ export function Capabilities() {
           ))}
 
           <div className="hend">
-            <div className="label">Next up</div>
+            <div className="label">Next · Services</div>
             <h2>
-              Ready for <em>liftoff?</em>
+              Ready to <em>build?</em>
             </h2>
-            <p className="lead">Here&rsquo;s a look at what happens when the toolkit meets a real mission.</p>
-            <ButtonLink href="#contact">Start your mission</ButtonLink>
+            <p className="lead">Here is how we turn that toolkit into solutions for your business.</p>
+            <ButtonLink href="#services">See our services</ButtonLink>
           </div>
         </div>
         <div className="hmeta" id="hmeta" aria-hidden="true">
