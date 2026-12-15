@@ -5,7 +5,6 @@ current. Add a dated entry for every meaningful change. No secrets, personal det
 
 ## Open items
 
-- [ ] **Branch `feature/galaxy-journey` is not merged to `main` yet** (so it is not live). Review it, then merge.
 - [ ] Replace placeholder tech stack (`stack` in `data.ts`), pillars, audiences and company name.
 - [ ] Real-device check of the new scenes (Earth/gas/circuit shaders, texture worker, memory on phones).
 
