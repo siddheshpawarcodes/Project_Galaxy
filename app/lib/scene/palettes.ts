@@ -33,6 +33,6 @@ export const PALETTES: Palette[] = [
   { id: 'work', a: '#150c2c', b: '#2c1a54', c: '#8a5aa8', intensity: 0.34, galaxy: 0, nebula: 0 },
   // About: Jupiter, warm and dark.
   { id: 'about', a: '#1a0c08', b: '#3a1a10', c: '#8a5a30', intensity: 0.22, galaxy: 0, nebula: 0 },
-  // Contact: open space and a warm nebula.
-  { id: 'contact', a: '#120c2a', b: '#2a1a50', c: '#8a64b8', intensity: 0.3, galaxy: 0, nebula: 0.95, nebulaX: 0.78 },
+  // Contact: open deep space around Uranus. No red nebula here (removed on request), just the soft violet backdrop.
+  { id: 'contact', a: '#120c2a', b: '#2a1a50', c: '#8a64b8', intensity: 0.3, galaxy: 0, nebula: 0 },
 ];

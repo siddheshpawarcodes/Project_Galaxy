@@ -25,7 +25,8 @@ If WebGL is missing, a CSS planet is shown. `prefers-reduced-motion` slows the s
 |---|---|
 | `index.ts` | Renderer, camera, render loop, per-body scroll timelines, adaptive resolution, intro fade, launch shake |
 | `galaxy.ts` | Home backdrop: a generated spiral galaxy (≈64k stars as points + a procedural haze quad) the camera dives into |
-| `planets.ts` | Earth, gas giant (+ rings), Jupiter (+ 4 moons); starts the texture worker |
+| `planets.ts` | Earth, gas giant (+ rings), Jupiter (+ 4 moons); starts the texture worker. Also exports `atmosphere` and `makePlanet`, which `uranus.ts` reuses |
+| `uranus.ts` | Uranus (Contact): shader-only planet plus rings, no map and no worker (see "Uranus" below) |
 | `bake.ts` | Self-contained function whose source becomes a Web Worker that paints the Earth/gas/Jupiter maps |
 | `mars.ts` | Mars `ShaderMaterial`s: `marsMat` (fully generated surface) and `marsFast` (light, uses the real texture) |
 | `nebula.ts` | Full-screen background shader (colour palettes per section); hidden while the galaxy is opaque |
@@ -48,6 +49,23 @@ planet is shown small at the top unless a key supplies a `narrow` pose.
 Planet maps (equirectangular, from 3D noise so there is no seam): Earth 1024×512 first, then a sharper 2560×1280 (phones
 2048×1024) map set replaces it (colour + clouds + lights + height; the shader turns height into relief shading); gas
 giant 512×256; Jupiter 2048×1024 (phones 1024×512) with belts, festoons, vortices and the Great Red Spot.. In development `window.__space.bodies` exposes body state for debugging.
+
+### Uranus (`uranus.ts`)
+
+The fifth body, shown on Contact: it appears from behind Jupiter as Jupiter sweeps past (keys `about:end` → `contact:start`),
+then sits at the upper right (phones: small, top centre, via the `narrow` pose) clear of the headline and form.
+Unlike the other planets it has **no baked map**: `textures` is empty and `ready()` is always true, so it needs nothing from the worker.
+
+- **Planet:** one fragment shader. Turquoise body, soft belts, cyan-white cloud streaks (noise stretched along the equator and
+  warped; a bounded latitude drift so it never smears), brighter polar haze, wide soft terminator. Fine streaks fade in only once the
+  planet is big on screen (`fwidth`), like Earth and Jupiter. Colours are deliberately over-saturated because the final
+  `1 - exp(-x)` tone-mapping pulls them towards grey; keep the "white" cyan-tinted or the streaks look peach next to the turquoise.
+- **Rings:** a flat disc (`RING_GLSL`, shared with the planet shader) with broad zones, banded grooves and a few gaps. Groove patterns fade
+  out where they would be smaller than a pixel, and band edges are softened, because phones render without MSAA. The planet shadows the
+  rings (as on the gas giant) and the rings shadow the planet (ray towards the sun against the ring plane, in the tilted frame).
+- **Tilt:** `ROLL` (turns the rings diagonal) and `TIP` (how open they look). The streaks follow the ring plane because both share the
+  planet's equator. It spins backwards (negative spin), as Uranus does.
+- **Order in `index.ts`:** new bodies go at the end of the list; the Mars-map swap reads `bodies[1]`.
 
 ### Mars surface
 

@@ -11,7 +11,7 @@ const DESTINATIONS: [string, string][] = [
   ['services', 'Mars'],
   ['work', 'Gas giant'],
   ['about', 'Jupiter'],
-  ['contact', 'Deep space'],
+  ['contact', 'Uranus'],
 ];
 
 /** Bottom-left readout: the destination you are at, and a mission clock that counts since you arrived. */

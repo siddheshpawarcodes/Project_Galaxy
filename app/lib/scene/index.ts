@@ -7,6 +7,7 @@ import { createNebula } from './nebula';
 import { createDebris } from './debris';
 import { createGalaxy } from './galaxy';
 import { createJupiter, createEarth, createGas, startBaking, type BodyHandle } from './planets';
+import { createUranus } from './uranus';
 
 /** Where a planet is: x, y, size, spin speed, light height. */
 interface Pose {
@@ -73,7 +74,7 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
   const galaxy = createGalaxy(scene);
   const debris = createDebris(scene, camera);
 
-  const earth = createEarth(LIGHT), gas = createGas(LIGHT), jupiter = createJupiter(LIGHT);
+  const earth = createEarth(LIGHT), gas = createGas(LIGHT), jupiter = createJupiter(LIGHT), uranus = createUranus(LIGHT);
   const marsHandle: BodyHandle = {
     root: marsGroup,
     textures: [],
@@ -90,9 +91,10 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
       moon.visible = bodies[1].cur.sf < 1.2;
     },
   };
-  const handles: Record<BodyId, BodyHandle> = { earth, mars: marsHandle, gas, jupiter };
-  for (const id of ['earth', 'gas', 'jupiter'] as const) scene.add(handles[id].root);
-  const bodies: Body[] = (['earth', 'mars', 'gas', 'jupiter'] as const).map((id) => {
+  const handles: Record<BodyId, BodyHandle> = { earth, mars: marsHandle, gas, jupiter, uranus };
+  for (const id of ['earth', 'gas', 'jupiter', 'uranus'] as const) scene.add(handles[id].root);
+  // Keep Mars at index 1: the Mars-map swap below reads `bodies[1]`. New bodies go at the end.
+  const bodies: Body[] = (['earth', 'mars', 'gas', 'jupiter', 'uranus'] as const).map((id) => {
     const first = parsePose(BODY_KEYS[id][0].pose);
     return { id, handle: handles[id], spec: BODY_KEYS[id], keys: [], cur: { ...first }, alpha: 0, ready: 0, shown: false, warmed: false };
   });

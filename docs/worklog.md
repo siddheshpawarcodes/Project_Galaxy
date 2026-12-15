@@ -76,6 +76,15 @@ Contact's gateway star was tried as a Sun (solar-telescope false colour with loo
 so it was removed: Contact is now open space (warm nebula, asteroids, Jupiter flying past). Idle/background behaviour: loop stops in
 hidden tabs, ~24 fps after 15 s idle.
 
+**Uranus at Contact (2026-12-15)** — new body `uranus` (`app/lib/scene/uranus.ts`), built entirely in code from a visual reference
+(turquoise planet, white cloud streaks, wide silver grooved rings tilted diagonally); the reference picture is not used or shipped.
+Shader-only, no baked map, so it is ready instantly. Contact timeline in `BODY_KEYS` (`about:end` speck → `contact:start` settled),
+with a `narrow` pose for phones. The ticker now reads "Uranus" at Contact. The red "God's Hand" nebula was removed from the Contact
+palette (`nebula: 0`) at the owner's request; it also sat right behind Uranus and fought its silhouette. `planets.ts` now exports
+`atmosphere` and `makePlanet`. Verified: typecheck, static build, desktop (1280×800) and phone (≈375×812) Contact in a software-rendered
+browser, no horizontal overflow. Not verified: smoothness and heat on a real phone GPU; very short laptop screens, where the taller form
+may sit nearer the rings (their lower-left tip can overlap the right end of the form fields by roughly 100 px at 1280 wide).
+
 ## Lessons learned (short)
 
 - Profile before optimising: the planet shader, not the geometry, was the bottleneck.

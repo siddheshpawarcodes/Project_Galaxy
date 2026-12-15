@@ -9,7 +9,7 @@ A premium, space-themed marketing site for a software/web-solutions company (pla
 Scrolling is a journey through six destinations, each a different 3D environment: **Home** (a generated 3D spiral galaxy that
 the camera dives into) → **Capabilities** (Earth) → **Services** (Mars with the NASA/JPL/USGS map, plus the five delivery
 steps Discovery → Support) → **Projects** (violet ringed gas giant) → **About** (Jupiter, with its four big moons) →
-**Contact** (open space: a warm nebula with drifting asteroids, where Jupiter flies past). The copy must say plainly that this is a software company. Palette: black,
+**Contact** (Uranus, a turquoise ringed ice giant, in open space with drifting asteroids; Jupiter flies past on the way in; there is deliberately no red nebula here). The copy must say plainly that this is a software company. Palette: black,
 white, rust-orange accent, one Sand panel (Services).
 
 - **Live:** https://siddheshpawarcodes.github.io/Project_Mars/
@@ -104,7 +104,7 @@ See the tree in [README.md](README.md). The short version:
 ## Assets
 
 - `public/textures/mars-color.jpg` — NASA/JPL/USGS Viking mosaic (public domain).
-- No other images: the galaxy, Earth, the gas giant and Jupiter are all generated in code. (The galaxy used to be
+- No other images: the galaxy, Earth, the gas giant, Jupiter and Uranus are all generated in code. (The galaxy used to be
   a picture the owner supplied; it was replaced, so there is no licence question left.)
 
 ## Open items

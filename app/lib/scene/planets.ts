@@ -73,7 +73,7 @@ const VERT = `
     gl_Position = projectionMatrix*mv;
   }`;
 
-function atmosphere(LIGHT: THREE.Vector3, color: [number, number, number], strength = 1.7) {
+export function atmosphere(LIGHT: THREE.Vector3, color: [number, number, number], strength = 1.7) {
   return new THREE.ShaderMaterial({
     uniforms: { uLight: { value: LIGHT }, uFade: { value: 0 }, uColor: { value: new THREE.Vector3(...color) } },
     vertexShader: `varying vec3 vN; void main(){vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
@@ -91,7 +91,7 @@ function atmosphere(LIGHT: THREE.Vector3, color: [number, number, number], stren
 }
 
 /** Shared plumbing: a tilted, spinning sphere with an atmosphere shell. */
-function makePlanet(material: THREE.ShaderMaterial, atmo: THREE.ShaderMaterial, tiltZ: number, tiltX = 0) {
+export function makePlanet(material: THREE.ShaderMaterial, atmo: THREE.ShaderMaterial, tiltZ: number, tiltX = 0) {
   const root = new THREE.Group();
   const tilt = new THREE.Group();
   tilt.rotation.z = tiltZ;

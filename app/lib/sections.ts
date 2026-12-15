@@ -43,7 +43,7 @@ export const SECTIONS: SectionConfig[] = [
  * means we fly into it and past. A body is invisible while it is tiny or huge, so nothing needs hiding by hand.
  * On a narrow phone screen a mid-sized planet is shown small at the top unless `narrow` gives another pose.
  */
-export type BodyId = 'earth' | 'mars' | 'gas' | 'jupiter';
+export type BodyId = 'earth' | 'mars' | 'gas' | 'jupiter' | 'uranus';
 export interface BodyKey {
   at: string;
   pose: string;
@@ -84,6 +84,11 @@ export const BODY_KEYS: Record<BodyId, BodyKey[]> = {
     { at: 'work:end', pose: SPECK(0, 0.4) },
     { at: 'about', pose: '0.62,0,0.92,0.06,0.3' },
     { at: 'contact:start', pose: '0,0.6,4.8,0.05,0.3' },
+  ],
+  // Contact: Uranus, the farthest world. It appears from behind Jupiter as Jupiter sweeps past, then settles beside the form.
+  uranus: [
+    { at: 'about:end', pose: SPECK(0.6, 0.4) },
+    { at: 'contact:start', pose: '0.76,0.44,0.37,0.04,0.3', narrow: '0,0.7,0.18,0.04,0.3' },
   ],
 };
 
