@@ -12,8 +12,8 @@ steps Discovery → Support) → **Projects** (violet ringed gas giant) → **Ab
 **Contact** (Uranus, a turquoise ringed ice giant, in open space with drifting asteroids; Jupiter flies past on the way in; there is deliberately no red nebula here). The copy must say plainly that this is a software company. Palette: black,
 white, rust-orange accent, one Sand panel (Services).
 
-- **Live:** https://siddheshpawarcodes.github.io/Project_Mars/
-- **Repo:** https://github.com/siddheshpawarcodes/Project_Mars (must stay **public** for free GitHub Pages)
+- **Live:** https://siddheshpawarcodes.github.io/Project_Galaxy/
+- **Repo:** https://github.com/siddheshpawarcodes/Project_Galaxy (must stay **public** for free GitHub Pages)
 - **Deploys:** every push to `main` runs `.github/workflows/deploy.yml` (static export → GitHub Pages).
 
 ## Stack
@@ -28,7 +28,7 @@ npm install
 npm run dev          # http://localhost:3000
 npm run typecheck    # tsc --noEmit  (run before every commit)
 npm run build        # normal build (server action for the contact form)
-STATIC_EXPORT=true NEXT_PUBLIC_BASE_PATH=/Project_Mars npm run build   # what GitHub Pages runs → ./out
+STATIC_EXPORT=true NEXT_PUBLIC_BASE_PATH=/Project_Galaxy npm run build   # what GitHub Pages runs → ./out
 ```
 
 There are no unit tests. Verify visually in a browser and with `typecheck` + the static build.

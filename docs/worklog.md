@@ -85,6 +85,10 @@ palette (`nebula: 0`) at the owner's request; it also sat right behind Uranus an
 browser, no horizontal overflow. Not verified: smoothness and heat on a real phone GPU; very short laptop screens, where the taller form
 may sit nearer the rings (their lower-left tip can overlap the right end of the form fields by roughly 100 px at 1280 wide).
 
+**Repo name in the docs (2026-12-15)** — the repository is `Project_Galaxy` (the Pages path comes from the repo name in
+`deploy.yml`, so the live site is `/Project_Galaxy/`). `AGENTS.md` still pointed at the old `Project_Mars` name for the
+live URL, the repo link and the static-build command; corrected. Docs only, no code change.
+
 ## Lessons learned (short)
 
 - Profile before optimising: the planet shader, not the geometry, was the bottleneck.
