@@ -1,0 +1,2 @@
+.explore-entry{position:fixed;right:max(4vw,16px);bottom:20px;z-index:31}
+@media (max-width:640px){.explore-entry{bottom:64px;right:12px}}

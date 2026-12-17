@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { JetBrains_Mono, Manrope, Orbitron } from 'next/font/google';
 import { SITE } from '@/lib/site';
+import { ExploreEntry } from '@/ui/explore/entry';
 import { DotNav } from '@/ui/layout/dot-nav';
 import { Header } from '@/ui/layout/header';
 import { Ticker } from '@/ui/layout/ticker';
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </noscript>
         <a className="skip-link" href="#main">Skip to content</a>
         <SpaceCanvas />
+        <ExploreEntry />
         <Header />
         <Ticker />
         <DotNav />

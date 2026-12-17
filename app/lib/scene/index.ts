@@ -8,6 +8,7 @@ import { createDebris } from './debris';
 import { createGalaxy } from './galaxy';
 import { createJupiter, createEarth, createGas, startBaking, type BodyHandle } from './planets';
 import { createUranus } from './uranus';
+import { journeyControl } from './control';
 
 /** Where a planet is: x, y, size, spin speed, light height. */
 interface Pose {
@@ -217,6 +218,7 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
   }
 
   let raf = 0;
+  let paused = false; // set only by Explore (see control.ts) while its full-screen view is open
   const FRAME_MS = 1000 / 60 - 1.5;
   const IDLE_FRAME_MS = 1000 / 24; // when nobody is interacting, ease off to save battery and heat
   const IDLE_AFTER_MS = 15000;
@@ -366,7 +368,7 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
     if (document.hidden) {
       cancelAnimationFrame(raf);
       raf = 0;
-    } else if (!raf) {
+    } else if (!raf && !paused) {
       last = performance.now();
       lastInput = last;
       settleUntil = last + 1500;
@@ -381,8 +383,35 @@ export function createSpaceScene(canvas: HTMLCanvasElement, { reducedMotion }: S
   resizeObserver.observe(document.body);
   const timers = [window.setTimeout(measure, 700), window.setTimeout(measure, 2500)];
   raf = requestAnimationFrame(frame);
+  // Explore (a full-screen overlay) can stop this loop while it is open and restart it on exit, exactly like a hidden tab.
+  const detachControl = journeyControl.attach({
+    pose() {
+      let best: Body | null = null;
+      for (const b of bodies) {
+        if (!b.shown || b.alpha < 0.35 || b.cur.sf < 0.08 || b.cur.sf > 2.2) continue;
+        if (!best || b.alpha * b.cur.sf > best.alpha * best.cur.sf) best = b;
+      }
+      return best ? { id: best.id, fx: best.cur.fx, fy: best.cur.fy, sf: best.cur.sf, alpha: best.alpha } : null;
+    },
+    pause() {
+      paused = true;
+      cancelAnimationFrame(raf);
+      raf = 0;
+    },
+    resume() {
+      paused = false;
+      if (raf || document.hidden) return;
+      last = performance.now();
+      lastInput = last;
+      settleUntil = last + 1500;
+      accT = 0;
+      accN = 0;
+      raf = requestAnimationFrame(frame);
+    },
+  });
 
   return () => {
+    detachControl();
     cancelAnimationFrame(raf);
     document.removeEventListener('visibilitychange', onVisibility);
     for (const ev of ['scroll', 'wheel', 'keydown', 'pointerdown', 'touchstart', 'pointermove'] as const) window.removeEventListener(ev, poke);
