@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Procedural fidelity prototype</title>
+  <link rel="icon" href="data:,">
+  <script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.js" } }</script>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; color: #e8e2d8; font: 12px/1.4 ui-monospace, Menlo, monospace; overflow: hidden; touch-action: none; }
+    #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #hud { position: fixed; left: 8px; top: 8px; right: 8px; pointer-events: none; text-shadow: 0 1px 3px #000; }
+    #hud b { color: #ee6a3a; font-weight: 500; }
+    #bar { position: fixed; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+    button { background: #111a; color: inherit; border: 1px solid #556; border-radius: 14px; padding: 8px 12px; font: inherit; min-height: 36px; }
+    button.on { background: #c4512f; border-color: #d96140; color: #fff; }
+    #log { position: fixed; right: 8px; top: 8px; max-width: 46vw; white-space: pre-wrap; text-align: right; pointer-events: none; font-size: 11px; color: #9fe; text-shadow: 0 1px 3px #000; }
+  </style>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <div id="hud"></div>
+  <div id="log"></div>
+  <div id="bar"></div>
+  <script type="module" src="/repo/tools/fidelity/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phase 0 GPU bake bench</title>
+  <link rel="icon" href="data:,">
+  <script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.js" } }</script>
+  <style>
+    body { margin: 0; background: #000; color: #e8e2d8; font: 13px/1.45 ui-monospace, Menlo, monospace; }
+    #gl { display: block; width: 100%; height: 22vh; background: #000; }
+    main { padding: 12px; }
+    h1 { font-size: 15px; margin: 0 0 8px; }
+    input { background: #111; color: inherit; border: 1px solid #444; padding: 8px; width: 60%; font: inherit; }
+    button { background: #ee6a3a; color: #000; border: 0; padding: 9px 14px; font: inherit; font-weight: 700; margin: 6px 6px 6px 0; }
+    button:disabled { opacity: .5; }
+    #log { white-space: pre-wrap; background: #0b0b0b; border: 1px solid #222; padding: 8px; max-height: 38vh; overflow: auto; }
+    table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+    td { border: 1px solid #222; padding: 4px 6px; vertical-align: top; }
+    tr.pass td:last-child { color: #6fdc8c; } tr.warn td:last-child { color: #f2c14e; } tr.fail td:last-child { color: #ff6b6b; }
+    p { color: #9a948a; }
+  </style>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <main>
+    <h1>Phase 0 GPU bake benchmark</h1>
+    <p>Runs about a minute. Keep this tab in front and the screen on. It only draws planets; it does not collect personal data. Results go to the computer that served this page.</p>
+    <input id="label" placeholder="Device name, e.g. iPhone 13 / Pixel 7" autocomplete="off">
+    <div><button id="run">Run all tests</button><button id="copy" type="button">Copy results</button></div>
+    <div id="summary"></div>
+    <pre id="log">Ready.</pre>
+  </main>
+  <script type="module" src="/repo/tools/gpu-bench/bench.ts"></script>
+</body>
+</html>
