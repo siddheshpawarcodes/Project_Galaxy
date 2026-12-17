@@ -119,6 +119,50 @@ resolution next. Also removed: every `backdrop-filter` over the canvas (chapter 
 Pages builds, see `AGENTS.md`). Both validate with the zod schema in `lib/definitions.ts` and use a honeypot field
 named `company`.
 
+## Universe / Explore (Phase 1 shell built behind `?explore`; Phase 2 stage 2.0 spikes in progress)
+
+An optional "Explore" mode (all planets, dwarf planets, moons, belts, comets and exoplanets, all generated in code) is planned
+in [universe-plan.md](universe-plan.md). **Nothing in the Journey imports any of it yet**, and the Journey is unchanged.
+What exists after Phase 0:
+
+- `app/lib/universe/` new, self-contained code: `types.ts`, `prng.ts` (seeded, reproducible, no `Math.random`),
+  `catalog.ts` (real solar-system data: NASA/JPL values, cross-checked with Kepler's third law by `npm run check:universe`),
+  `exo-real.ts` (eight real exoplanet systems from the NASA Exoplanet Archive), `glsl/*` (shared GLSL chunks: noise with a
+  float octave count, craters, cube-face directions, lighting, atmosphere, shadows, rings), `platform.ts` (capability probe,
+  device classes, step-down-only quality governor, cadence detector) and `spike/bake.ts` (the GPU cube-map bake used to
+  measure the design; replaced by the production baker in Phase 2).
+- `tools/gpu-bench/`: a browser benchmark of the "bake once, shade cheaply" design (compile times, bake time per cube face,
+  per-frame cost baked vs direct, baked-vs-direct correctness, cube-map memory). Dev tool, never deployed. Results and the
+  conclusions are in [phase0-results.md](phase0-results.md).
+- `tools/parity/`: the Journey parity harness (screenshots at 18 scroll positions x 2 profiles plus a DOM snapshot, with a
+  measured noise floor). See [parity.md](parity.md).
+- `scripts/check-assets.mjs`: asset-policy guard (AGENTS.md rule 11), run by `prebuild`, so it needs no workflow change.
+- Stage 2.0 spikes (dev pages only, never deployed, nothing in the site imports them): `app/lib/universe/proto/*` (fidelity prototype, F4 relief test,
+  feasibility benches for tiles, volumetric clouds, precomputed atmosphere and GPU fluid), `tools/fidelity/*`, and `tools/gpu-bench/serve.mjs --journey`
+  (the real site served with a test module injected). Findings that shape Phase 2: relief is baked as gradients; a quadtree tile layer is needed for close
+  inspection; the number of tiles a view needs is set by screen pixels. See [photographic-realism-assessment.md](photographic-realism-assessment.md).
+
+Phase 1 (2026-12-17, behind `?explore` or the deep link `#explore/<body>`, lazy-loaded; see [explore-phase1.md](explore-phase1.md)):
+
+- `app/lib/universe/engine/` (`explore.ts` own renderer and canvas, floating origin in km, logarithmic depth, Director fly-to;
+  `compile.ts` CompileScheduler; `shaders.ts`; `look.ts` placeholder looks), `ephemeris.ts`, `clock.ts`; `app/ui/explore/*` (HUD, overlay, entry button,
+  `controller.ts` for the open/close sequence).
+- **The Journey is not modified except through `app/lib/scene/control.ts`**: `journeyControl` (`attach`, `pause`, `resume`, `pose`), attached by
+  `scene/index.ts`. `pose()` reports the dominant visible planet (id, screen position in NDC, apparent radius); it is read-only.
+- **Transition = camera match-cut, not a fade through black**: freeze the Journey's last frame, warm Explore's programs behind it, place the Explore
+  camera so the same planet is at the same screen position and size (`setViewOffset`), dissolve the Explore canvas in, glide to the arrival
+  view; exit reverses. Explore's canvas is never shown before its programs are compiled.
+- Tools: `tools/explore/run-checks.mjs`, `tools/explore/transition-check.mjs` (headless, need a production server on :3100).
+
+Procedural-fidelity prototype (not wired into the site; [procedural-prototype.md](procedural-prototype.md)): `app/lib/universe/proto/` (`shaders.ts`, `maps.ts`
+progressive strip baker and ring-profile table, `lab.ts` levels and scene) and `tools/fidelity/` (page, runner). It argues for: bake view-independent layers
+once into cube maps (tiny map first, final resolution in strips, texture swap), cheap per-pixel shading, analytic detail octaves faded by
+screen-space footprint, effects switched by compile-time defines per tier, and tiers that share the low-frequency world.
+
+Design decisions already taken (details in the plan): one scale ladder from galaxy to surface; one shared clock, sky,
+light and set of body objects; surface baked once into an RGBA8 cube map and shaded cheaply; level of detail by a float
+octave uniform (never a material swap); quality only steps down.
+
 ## Deploy
 
 `.github/workflows/deploy.yml`: checkout → Node 22 → `npm ci` → static `npm run build` with `STATIC_EXPORT=true`,

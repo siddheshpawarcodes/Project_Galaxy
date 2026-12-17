@@ -27,7 +27,9 @@ plain CSS files next to components (no Tailwind, no CSS Modules). Path alias `@/
 npm install
 npm run dev          # http://localhost:3000
 npm run typecheck    # tsc --noEmit  (run before every commit)
-npm run build        # normal build (server action for the contact form)
+npm run build        # normal build (server action for the contact form); runs the asset guard first
+npm run check:assets    # asset-policy guard (rule 11); also runs automatically before every build
+npm run check:universe  # cross-checks the universe data (Kepler's third law etc.)
 STATIC_EXPORT=true NEXT_PUBLIC_BASE_PATH=/Project_Galaxy npm run build   # what GitHub Pages runs → ./out
 ```
 
@@ -59,6 +61,9 @@ See the tree in [README.md](README.md). The short version:
 | Services panel / About | `app/ui/sections/services.*`, `about.*` |
 | Chapter layout (text + visual) incl. phone stacking | `app/ui/components/chapter.css` |
 | 3D scene | `app/lib/scene/*` (see architecture doc) |
+| Explore (optional planetary universe, behind `?explore`; Phase 2 stage 2.0 spikes only): engine, data, GLSL, plan, results | `app/lib/universe/*`, `app/ui/explore/*`, [docs/universe-plan.md](docs/universe-plan.md), [docs/explore-phase1.md](docs/explore-phase1.md), [docs/phase0-results.md](docs/phase0-results.md) |
+| Procedural-fidelity prototype, F4 relief test and feasibility benches (dev pages only, not deployed; target is photographic realism) | `app/lib/universe/proto/*`, `tools/fidelity/*`, [docs/procedural-prototype.md](docs/procedural-prototype.md), [docs/photographic-realism-assessment.md](docs/photographic-realism-assessment.md) |
+| Journey safety net (screenshots + DOM snapshot) | `tools/parity/*`, [docs/parity.md](docs/parity.md) |
 
 ## Rules that took pain to learn — do not break
 
@@ -82,6 +87,12 @@ See the tree in [README.md](README.md). The short version:
    worker. A bundler-managed worker file did not start in Next's dev server.
 10. Don't leak personal data: commits use the generic identity "Windomaker Dev"; no emails, tokens or local paths
    in the repo.
+11. **Everything you see is generated in code (asset policy).** No raster, video, texture or model files under `public/`
+   or `app/` (SVG is fine: UI art and the favicon), and no image loaders (`TextureLoader`, `new Image()`, …) or external
+   URLs in `app/lib/scene` or `app/lib/universe`. `scripts/check-assets.mjs` enforces it before every build. The one
+   temporary exception, the Mars photograph (`public/textures/mars-color.jpg` and its `TextureLoader` line in `mars.ts`), is
+   allow-listed until Phase 2a of the Explore plan replaces it with a generated surface; delete the allow-list entries
+   in that same change.
 
 ## Git and publishing
 
@@ -98,6 +109,11 @@ See the tree in [README.md](README.md). The short version:
   Mars. That is the environment, not a bug; wait, then screenshot. Judge smoothness only on a real GPU/phone.
 - Phone layout: preview in a same-origin **375 px wide iframe** rather than a resizing emulation preset (which
   reports odd `innerWidth`). Check `document.documentElement.scrollWidth` equals the viewport width in every section.
+  Known (Phase 0 measurement): at 375 px `scrollWidth` is 387 because `.hero-copy::before` (the dark glow) extends ~12 px
+  past the right edge; `body{overflow-x:hidden}` hides it, but Chrome's mobile emulation widens the layout viewport to 388
+  because of it. That is the "odd innerWidth". Open item in the worklog; the parity harness records it as the baseline.
+- Journey regressions: run the parity harness ([docs/parity.md](docs/parity.md)) before and after any change that touches
+  the scene, sections or shared CSS.
 - A transient `next/font` Google Fonts error can appear in a normal build in some sandboxes; the static build and CI
   have been fine. Retry before investigating.
 

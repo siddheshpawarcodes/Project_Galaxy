@@ -1,0 +1,202 @@
+# Photographic realism: technical assessment (before Phase 2)
+
+Status: **approved by the owner on 2026-12-17 (staged gates in section 7). Stage 2.0 spikes in progress; nothing past the spikes is built. Nothing is committed.** Stage 2.1 needs dataset downloads, each asked about first.
+The owner's target is now **photographic realism** (desktop: highest fidelity; mobile: adaptive), everything generated in code, compact
+scientific numeric datasets allowed, no images, photographic textures, pre-rendered backgrounds or model files. This document does not
+lower that target. Where something cannot be reached it says so and says what would be needed.
+
+Evidence labels: **[measured]** = measured in this project (desktop: integrated Intel GPU in headless Chrome; phone: physical Android
+phone, Adreno 720, Chrome 159, over USB; raw files in the shared notes folder). **[estimate]** = reasoning or published practice that was
+**not** measured here. Please read estimates as estimates.
+
+## 1. Short answer
+
+1. **The current cube-map architecture is not enough for photographic close inspection, and cannot be made enough by raising its
+   resolution.** It is a good global layer (and a good "first pixel in 30 ms" layer). Photographic close-ups need a **view-dependent tiled
+   surface** (a quadtree on each cube face, tiles generated on the GPU from data plus procedural detail, cached by screen need).
+2. **Relief must be baked as gradients or normals, not derived from an 8-bit height**: this was the open finding F4 and it is now
+   measured and closed (section 3).
+3. **Orbital photographic quality is realistic** for Earth, Jupiter and Saturn on desktop, and approachable on a mid-range phone with
+   baked layers. **Low-altitude photographic quality of real places is not achievable procedurally**: beyond the resolution of the datasets we
+   can embed, terrain will be *plausible and photographic in character*, but it will not be the real place. The ceiling is set by data
+   resolution, not by shader skill.
+4. **A mid-range phone cannot match desktop.** Measured: High already uses 7 to 16 ms of a 16.7 ms frame on the phone at 2x pixel
+   ratio, procedural volumetric clouds cost 24 to 89 ms per frame at full resolution, and a 256 px terrain tile costs 7.6 ms. Mobile gets
+   photographic **orbital** views with progressive close-up, not desktop-level close inspection.
+5. Real Earth coastlines, relief and city lights need **small numeric datasets** (the owner allowed these). They must be downloaded and
+   embedded as numbers; I will not download anything without explicit permission (section 8).
+
+## 2. What each planetary feature needs
+
+| Feature | Photographic requirement | Technique | Desktop | Phone (mid-range Android) | Main limit |
+|---|---|---|---|---|---|
+| Terrain, close | Real relief, drainage, erosion, rock, snow lines | Tiled quadtree surface; data-guided base plus analytic erosion-style detail; baked gradient | yes | reduced tile resolution and budget; coarser close-up | Real places only to dataset resolution |
+| Coastlines | Recognisable, fractal at every scale | Coastline vectors rasterised on the GPU into a signed-distance map, then fractal displacement below data resolution | yes | yes (small data) | Needs a coastline dataset (permission) |
+| Oceans | Depth colour, Fresnel, sun glint, whitecaps, waves | Cox-Munk glint (cheap), depth absorption, near-camera wave synthesis | yes | glint and colour yes; waves near surface only | FFT waves too costly on phone at range |
+| Atmosphere | Multiple scattering, aerial perspective, sunsets, limb | Precomputed transmittance and multi-scattering lookup tables, sky-view table | yes | yes (tables are small and built once) | Not measured here [estimate: cheap] |
+| Clouds | Layered structure, shadows, 3D shape up close | Baked cloud layers with parallax from orbit; ray-marched volume only near the camera | full volume | layers only; volume on top devices | Volume cost, see section 4 |
+| Storms | Hurricane spirals; Jovian turbulence, festoons, vortices | Earth: spiral vortex fields. Gas giants: GPU fluid simulation baked progressively | yes | reduced resolution bake | Section 5 |
+| Rings | Fine radial structure, translucency, shadows, particles up close | Data-driven radial profile (have), light transport (have), instanced particles near the camera | yes | profile and shadows yes; particles no | Ring profile data (small) |
+| Lighting | HDR, exposure, filmic tone map, eclipse shadows, earthshine, bloom | HDR pipeline, tone mapper, optional bloom | yes, bloom on | bloom off by default | Half-float targets needed |
+
+## 3. Is the cube map sufficient? No. Numbers.
+
+Ground sample distance (metres or km per screen pixel) for a 40 degree field of view on a 1280 px wide view, looking straight down:
+
+| Altitude | Km per screen pixel | Cube face size that matches it |
+|---|---|---|
+| 10,000 km (about 2.6 R) | 5.7 | 1,750 px/face |
+| 3,800 km (1.6 R, the prototype's "close") | 2.2 | 4,600 px/face |
+| 1,000 km | 0.57 | 17,600 px/face |
+| 400 km (low Earth orbit) | 0.23 | 43,500 px/face |
+
+A dense RGBA8 cube at 4,096 px/face is about **536 MB** with mips; at 17,600 px/face it is about 10 GB. [calculation] So a flat cube cannot
+go below about 2 km per pixel on desktop and not below about 10 km on a phone (the High tier here, 1,024 px/face, is 40.6 MB for Earth
+and is about 10 km per texel [measured soft at 1.6 R]).
+
+**A tile cache costs by screen pixels, not by planet size.** 256 px tiles, only what the camera needs, parent tiles as fallback:
+albedo (4 B) + gradient (2 B) + height (2 B) = 8 B per pixel, times mips (1.33), times a cache margin (2 to 3 for tile granularity and
+hysteresis): about **30 to 60 MB on a phone-sized screen and 60 to 120 MB at 1080p** [estimate from the formula; the cache itself is not built].
+
+### F4, relief from baked height: resolved with measurements
+
+Test: an analytic terrain with an exact gradient, four methods rendered into float targets and compared to the exact normal (angle, and the
+error of N.L for a low sun in 8-bit levels, where banding shows). Mac and phone agree.
+At shipping strength, close view (magnified), high-contrast terrain, **share of pixels with 2 or more levels of lighting error**:
+
+| Cube resolution | A: screen-space derivative of baked 8-bit height (shipping) | B: three height taps | C: baked gradient (2 x 8-bit channels) |
+|---|---|---|---|
+| 256 px/face | Mac 13 %, phone 50 % | 0.01 % | 0 % |
+| 512 px/face | Mac 42 %, phone 53 % | 11 % | 0 % |
+| 1024 px/face | Mac 72 %, phone 72 % | 45 % | 0 % |
+
+C's worst-case lighting error is 0.2 of one level at every resolution on both devices in the magnified view, and at most 0.75 of a level when the planet is small on screen. **A and B get worse as resolution rises**, because
+the height step per texel shrinks toward the 8-bit quantum. **Decision: bake relief as a gradient (or normal) channel pair; never derive
+relief from an 8-bit height.** The cost is two more bytes per texel (tiles: included in the 8 B above). Derivatives (A) are also
+visibly worse on the phone's GPU (coarser quad derivatives).
+
+## 4. Measured costs
+
+**Prototype on the physical phone (Adreno 720), all three levels, 543 to 868 px wide canvases at 1.25, 1.5 and 2.0 pixel ratio** [measured]:
+
+| | Low | Medium | High |
+|---|---|---|---|
+| First pixel | 25 to 57 ms | 32 to 56 ms | 47 to 84 ms |
+| Fully baked | 0.15 to 0.22 s | 0.44 to 0.65 s | 1.7 to 2.5 s |
+| GPU per frame (far / mid / close) | 1.6 to 3.0 ms | 2.4 to 8.6 ms | **6.9 to 15.6 ms** |
+| Frames during bake (p50 / p95) | 16.7 / 16.8 ms | 16.7 / 16.8 ms | 16.7 / 16.8 ms (one 33 ms) |
+| Baked memory (Earth) | 3.1 MB | 10.6 MB | 40.6 MB |
+
+Everything held 60 fps. The Earth land fraction on the phone's GPU is 30.0 % (29.1 % on the Mac): shaders do not give bit-identical noise across
+GPUs, which matters for anything that must match across devices. High at 2x pixel ratio leaves almost no headroom for anything else
+(clouds, volumetrics, bloom): the pixel ratio and tile budget must adapt.
+
+**Terrain tile generation** (256 px tile, height plus two finite-difference taps, 3 evaluations per texel) [measured]: **phone 7.2 to 7.6 ms
+per tile; Mac integrated GPU 3.3 to 5.2 ms**; 128 px tiles 2.7 to 3.1 ms on the phone. Caveat: the shader library caps octave count at
+10, so the "12" and "16 octave" rows are really 10 octaves; true 16 octaves would cost more (about 1.5x [estimate]). A real tile also needs
+albedo/biome, erosion-style detail, snow and water masks: **2 to 4x this cost [estimate]**, i.e. about 15 to 30 ms per tile on the phone.
+Consequences: a descent that needs roughly 200 new tiles takes about 1.5 s of pure GPU time on the phone for the heights alone, so
+generation must be budgeted (about one tile per frame) with the parent tile and shader detail covering the gap. Close-up on a phone will
+therefore *sharpen over a few seconds*, which the owner's progressive-rendering decision already allows.
+
+**Procedural volumetric clouds, ray-marched, per-sample noise** [measured, phone]: 1088 x 600 full resolution: **24 ms (16 steps),
+46 ms (32), 89 ms (64)**; half resolution: 15 to 27 ms. (A 16-step half-resolution reading of 20 ms is an outlier, probably GPU clock
+ramp-up.) Mac integrated GPU: full resolution 22 to 71 ms. **Not viable at 60 fps on a phone as written**; the standard mitigations
+(baked 3D noise volumes instead of per-sample noise, quarter resolution, temporal reuse, march only within sight of the cloud layer) are
+expected to give 3 to 5x [estimate, not measured] which would still be too costly for a mid-range phone at 60 fps. Mobile: baked layers
+with parallax. Desktop: volume near the camera. A discrete desktop GPU is 5 to 20x faster than this integrated one [estimate].
+
+**Clouds from a baked 3D noise volume (stage 2.0 spike, Mac integrated GPU, same frame and march as above)** [measured]: a 64^3 RGBA8 periodic noise volume
+(1 MB, built once on the CPU in 0.28 s) replaces the per-sample noise: at 1088 x 600 full resolution **32 steps 8.7 ms (was 30.9), 64 steps 14.4 ms (was 59.5)**;
+half resolution 32 steps 5.9 ms (was 9.6); quarter resolution 32 steps 3.8 ms. That is **3.6 to 4.1x cheaper at full resolution**. On the phone the earlier per-sample
+cost was 46 ms (32 steps) and 89 ms (64 steps) at full resolution; the same 3.6 to 4x would put the baked volume at roughly 12 to 22 ms, so at half or quarter
+resolution it could reach single-digit milliseconds, but **the phone has not run this bench yet** (pending, phone not available). The picture is a plausible volumetric
+silhouette with lit lumps and a soft limb; it is a cost probe, not a finished cloud look (real cloud types need a proper shape model).
+
+**Precomputed atmosphere (stage 2.0 spike, Hillaire-style tables, Mac integrated GPU)** [measured]: a 256 x 64 transmittance table and a 32 x 32 multiple-scattering table
+(136 KB as half-float) are built once (0.3 s and 0.6 s on the loaded Mac; a few ms of GPU work in principle, the rest is first-draw overhead). A per-pixel march that uses
+them costs, at 960 x 529: **8 samples 3.1 to 3.5 ms, 16 samples 4.3 to 5.0 ms, 32 samples 7.3 to 7.7 ms** (orbit, limb and ground-level scenes). A ground-level sunrise
+renders physically correct colours (warm horizon, blue-grey zenith, sun disc); the orbit view is washed out and needs the tuning of stage 2.1 (exposure, ground albedo,
+phase function). Memory is negligible, the sample count is the natural tier knob, and it replaces the closed-form veil used on Low. Phone cost not yet measured.
+
+**Quadtree surface, descent simulation (stage 2.0 spike, arithmetic only, `tools/fidelity/tile-sim.mjs`)** [calculated from the measured per-tile cost, not a renderer]: a cube-sphere
+quadtree with 256 px tiles, one texel per screen pixel (720 px high view, 40 degrees), horizon and view-cone culling. **The number of tiles a view needs is bounded by the
+screen, not by the planet: about 50 finest-level tiles (65 with parents) at every altitude from 800 km down to 50 km**, falling to 35 at 20 km, and 55 to 108 from 10,000 km
+to 1,600 km (level 2 at 9.8 km/texel, level 5 at 1.2 km/texel, level 7 at 0.3 km/texel at 400 km, level 9 at 76 m/texel at 100 km). Cache memory at 8 B per pixel with mips (683 KB per tile)
+is 43 to 72 MB, peak resident during a descent 131 tiles (87 MB). A descent from orbit to 100 km in 30 s generates about 580 tiles, 4.4 s of phone GPU time at the measured
+7.6 ms per tile (2.5 s on the Mac), with a worst second of 65 new tiles (0.49 s of GPU time per second): **that must be spread over time by a budget (about 0.5 tile per frame on a phone), so the
+surface sharpens over a few seconds, and a real tile with albedo and masks (2 to 4x the measured height-only cost) makes the phone's descent about 10 to 20 s of GPU work at a 40 % budget.**
+Halving the tile to 128 px or storing 4 B per pixel (gradient plus height, albedo computed per pixel from height and climate) halves memory (44 MB) for phones. The simulation
+ignores oblique-view stretching, tile-boundary seams and the cost of drawing the patches; those are what the first stage-2.1 spike has to measure on real rendering.
+
+**GPU fluid simulation for gas giants** [measured]: 1024 x 512, 20 pressure iterations per step: **13.8 ms per step on the Mac, 12.5 ms
+on the phone**; 500 steps is about 7 s on the Mac and 6 s on the phone as a one-time, progressive bake (or about 1.5 s at 512 x 256).
+Visual result: with eddies seeded into banded jets, the dye field develops shear-driven filaments, festoons and turbulence that static noise
+does not produce (image in the review pack). That is a convincing structural basis for photographic Jupiter and Saturn. What is *not*
+done: multi-species colour chemistry, haze layers, the Great Red Spot as a maintained vortex, and a cube-sphere formulation (the test is
+equirectangular and distorts toward the poles).
+
+**Not measured here** (no claim made): atmosphere lookup tables, ocean wave synthesis, ring particle detail, tile streaming under camera
+motion beside the Journey. [estimates only]
+
+## 5. What photographic realism we can reach, honestly
+
+- **Orbital views (planet fills the frame, above roughly 1.3 R): reachable** on desktop for Earth, Jupiter and Saturn: data-guided
+  continents and coastlines, physically based atmosphere, layered clouds with shadows, ocean glint, city lights, fluid-simulated gas
+  giants, data-driven rings with shadows, HDR with bloom. It will read as photographic only if the details are right (colour
+  calibration, atmospheric scattering, cloud structure); it is a lot of tuning, and success is judged by eye against references
+  (section 7). Mobile: the same look from baked layers, with less close-up detail and no volumes.
+- **Low altitude (below roughly 200 km on Earth): photographic in character, not in fact.** Procedural detail (erosion-style terrain,
+  drainage, vegetation texture) can look like a photograph of *a* landscape; it cannot reproduce a specific place beyond the datasets, and
+  it will not hold up if someone knows the place. This is an inherent ceiling.
+- **Other bodies:** Moon and Mars craters can use a numeric crater catalogue (positions and sizes) plus a statistical population
+  below that, which is very convincing; their real large-scale relief needs datasets. Venus and Titan-like hazes are procedural.
+- **Risks:** the uncanny valley (nearly photographic but wrong looks worse than clearly stylised); GPU differences in noise results; the sheer
+  tuning time; mobile thermal throttling under sustained load (only short runs measured, phone 35 to 36 degrees C).
+
+## 6. Proposed architecture
+
+1. **Global layer** (as built): data-guided cube maps, progressive (tiny map first, strips), gradient channels instead of height derivatives.
+2. **Tiled surface layer:** quadtree per cube face, 256 px tiles, GPU generation from data plus analytic detail, gradient baked,
+   screen-driven selection, per-frame generation budget, parent fallback with shader detail, tile cache sized by tier.
+3. **Shader detail layer** (as built): sub-texel octaves faded by screen footprint.
+4. **Atmosphere:** lookup-table single and multiple scattering; **clouds:** layers plus near-camera volume (desktop/high tier);
+   **oceans:** Fresnel, depth colour, Cox-Munk glint, near-surface waves; **rings:** data profile plus near-field particles;
+   **gas giants:** progressive fluid-simulation bake plus colour layers.
+5. **Tier model:** pixel ratio, tile resolution and budget, atmosphere samples, cloud mode and bloom are chosen at start and only stepped
+   down at run time (as the Phase 1 governor does). Bloom on by default on desktop, off on mobile.
+6. **Tier consistency as a test:** every tier shares the same world (fixed base octaves) and tone; an automated image-difference test runs
+   per tier (the prototype showed this catches real bugs).
+
+## 7. Proposed Phase 2 gates (for approval; nothing starts without it)
+
+| Stage | Content | Gate (measured, on desktop and on the phone) |
+|---|---|---|
+| 2.0 Spikes (in progress) | Tile pipeline on one cube face with baked gradient; atmosphere lookup tables; ocean glint; cloud 3D-noise volume; strip baking beside the live Journey. **Status: cost probes done for tiles (simulation), clouds and atmosphere on the Mac; phone runs and a real tiled renderer still to do (section 9)** | Tile cost, memory, no frame over 33 ms beside the Journey; owner reviews screenshots |
+| 2.1 Earth hero | Data pipeline (needs permission to fetch datasets), coastlines, ocean, atmosphere, layered clouds, tiles to about 2 km/px | Side-by-side review against owner-supplied references; albedo and cloud statistics against published values (Earth Bond albedo about 0.31) |
+| 2.2 Gas giants | Fluid bake, colour layers, storms, Saturn rings fine structure and near-field | Same review protocol; bake time budget |
+| 2.3 Rocky bodies | Mars, Moon, Mercury, Venus with crater catalogue and relief | Same |
+| 2.4 Everything else | Moons, dwarf planets, belts, comets, exoplanets (procedural, seeded) | Same |
+| Mobile track | Runs alongside each stage: tier tuning on the physical phone | 60 fps median on the phone at Medium, High as a stretch |
+
+Acceptance protocol I propose: for each body, six fixed camera shots; your judgement against reference imagery that **you** supply (I cannot
+download photographs); plus numeric checks where published values exist.
+
+## 8. What I need from the owner
+
+1. **Permission to download numeric datasets** (public domain, not images), each named before I fetch it: for example Natural Earth
+   coastline vectors, a coarse global elevation grid, a crater catalogue, a ring-profile table. I will state source, licence and size first.
+2. **Reference imagery** you want to be judged against (supplied by you).
+3. **The mobile floor:** which phone is the slowest to support, and whether "photographic orbital, progressive close-up" is acceptable there.
+4. **Time horizon:** photographic realism is a multi-week effort per hero body; Phase 2 as one block is not realistic. Staged gates above.
+
+## 9. Status of the validation list (updated 2026-12-17, after the owner approved the assessment and the gates)
+
+| Item | Status |
+|---|---|
+| Prototype on the physical phone, three levels | **Done** (section 4; table in [procedural-prototype.md](procedural-prototype.md)) |
+| F4, relief against analytic reference | **Done**, decision recorded (section 3): bake gradients |
+| Earth consistency across tiers | **Done for tone**: closed-form airlight and sky reflection on Low brought the disc mean from 26 to 51 levels off High to 2 to 18; structure differences between tiers are by design. Proper fix arrives with the precomputed atmosphere (stage 2.1) |
+| Strip baking while the Journey renderer runs | **Mac done, phone pending.** Harness built (real site served through the bench server with the baker injected, paired windows). Mac: no measurable harm, but the machine load (14 to 86) made it too noisy to detect small harm. **Phone run waiting for the phone to be free** |
+| Parity harness CSS-chunk false positive | **Done**: stylesheet links excluded from the element count, new rule-by-rule CSS check with order analysis and named waivers, negative controls pass ([parity.md](parity.md)). Real finding the old harness hid: 14 `.btn` rules now come first in the merged stylesheet (analysed, no real conflict) |
+| Stage 2.0 spikes | **Cost probes done on the Mac:** tile descent simulation, baked-volume clouds, precomputed atmosphere. **Not done:** a real tiled renderer, phone runs of the new benches (pending phone), ocean wave synthesis, ring particles |

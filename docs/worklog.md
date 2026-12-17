@@ -5,6 +5,31 @@ current. Add a dated entry for every meaningful change. No secrets, personal det
 
 ## Open items
 
+- [ ] **Explore: Phase 1 shell built; photographic-realism target and staged Phase 2 approved by the owner (2026-12-17); stage 2.0 (spikes) in
+      progress, nothing past the spikes built.** The owner changed the target from stylised to photographic realism; the assessment and gates are in
+      [photographic-realism-assessment.md](photographic-realism-assessment.md). Reports: [explore-phase1.md](explore-phase1.md),
+      [procedural-prototype.md](procedural-prototype.md). Plan: [universe-plan.md](universe-plan.md). **Nothing is committed.** Stage 2.1 (Earth hero)
+      needs numeric datasets: each download needs the owner's explicit permission first (name, source, size).
+- [ ] **Phone runs pending (phone was in use / locked when due):** strip baking beside the live Journey (`serve.mjs --journey`), the baked-volume
+      cloud bench and the precomputed-atmosphere bench (`/feas`), and the tile bench on the phone's GPU with real rendering. Commands in
+      [procedural-prototype.md](procedural-prototype.md).
+- [ ] **Known limitation: no physical iPhone or iPad testing** (owner's instruction, 2026-12-17: skip for now). Kept on the pre-release
+      checklist; runbook in [iphone-benchmark.md](iphone-benchmark.md). Validation uses desktop, browser emulation, the iOS Simulator and
+      Android.
+- [ ] **Android phone timings for Explore and for the prototype (`/lab?auto=1`) still to be collected** (phone was not connected on
+      2026-12-17 when the run was due), and a Mac run on a quiet machine (load average was 12 to 22 throughout).
+- [ ] Phase 0 conditions still open: strip-bake beside the running Journey on a phone; F4 (relief from an 8-bit height channel) against an
+      analytic reference. First Phase 2 tasks.
+- [ ] Match-cut polish (optional): Explore's planet is about 8 % smaller than the Journey's glowing one (atmosphere glow not calibrated).
+- [ ] **Validation list before any public release of Explore:** iPhone 16 Pro run ([iphone-benchmark.md](iphone-benchmark.md)), iPad,
+      budget Android phone, sustained-load and thermal runs, strip-bake beside the Journey on a phone, F4 relief comparison.
+- [ ] **F7 (phone `scrollWidth` 387 vs 375) is deliberately untouched**; tracked separately from Explore.
+- [ ] **Real-device GPU-bake tests: one Android phone done (2026-12-17), iPad/iPhone and a budget Android phone still open.**
+      The bench (`tools/gpu-bench/`) is ready; an iPad needs someone to open Safari at the Mac's network address. Tier numbers in
+      `app/lib/universe/platform.ts` stay provisional until a low-end phone is measured (phase0-results.md F11).
+- [ ] Journey overflow on phones: `.hero-copy::before` makes the page 387 px wide at 375 px (hidden by `overflow-x:hidden`, but it
+      widens the layout viewport to 388 in Chrome's mobile emulation). Not fixed (Journey frozen in Phase 0). See phase0-results F7.
+- [ ] Temporary asset-policy allow-list for the Mars photograph (`scripts/check-assets.mjs`) must be removed in Phase 2a.
 - [ ] Replace placeholder tech stack (`stack` in `data.ts`), pillars, audiences and company name.
 - [ ] Real-device check of the new scenes (Earth/gas/circuit shaders, texture worker, memory on phones).
 
@@ -87,6 +112,78 @@ may sit nearer the rings (their lower-left tip can overlap the right end of the 
 **Repo name in the docs (2026-12-15)** — the repository is `Project_Galaxy` (the Pages path comes from the repo name in
 `deploy.yml`, so the live site is `/Project_Galaxy/`). `AGENTS.md` still pointed at the old `Project_Mars` name for the
 live URL, the repo link and the static-build command; corrected. Docs only, no code change.
+
+**Explore, Phase 0: foundations and safety nets (2026-12-17)** — new, not yet used by the site: `app/lib/universe/` (real
+solar-system and 8 real exoplanet data cross-checked with Kepler's third law, seeded PRNG, shared GLSL chunks, capability probe
+and quality governor, GPU cube-map bake spike); `tools/gpu-bench/` (benchmark for any WebGL2 browser); `tools/parity/` (Journey
+screenshot and DOM parity harness with a measured noise floor, deterministic clock mode, negative-tested);
+`scripts/check-assets.mjs` (asset policy, rule 11, run by `prebuild`, so no workflow change and no token scope change) and
+`scripts/check-universe.mjs`. Docs: `universe-plan.md`, `phase0-results.md`, `parity.md`, AGENTS.md rule 11, architecture
+section. Measured on a Mac GPU, a software renderer and the iOS Simulator (Safari 26.5): baked sphere is 10-18x cheaper per frame,
+a 512 px cube bakes in about 45 ms; the real risk is cold shader compile (0.1-0.7 s per program, 2-6 s for one big program in
+Safari); relief from baked height does not match direct evaluation (to be redesigned in Phase 2). Journey verified unchanged:
+identical production bundle (17 of 17 chunks), and a clean build of the baseline commit vs the new build passed the parity
+harness in all four pairings (36 screenshots each, DOM identical). Testing the harness itself found and fixed three weaknesses
+(real-clock CSS animations, a random shooting star, a one-pair noise floor); see phase0-results.md section 3 and parity.md.
+Normal, static (GitHub Pages) builds, typecheck, asset guard and universe check all pass.
+Real phone (Motorola Edge 50 Pro, Adreno 720, Chrome 159, three cold runs): a 512 px face bakes in 12 ms and direct evaluation
+costs 15.6 ms per frame (a whole frame), the baked sphere about 1 ms, so baking is mandatory on phones but must be spread over
+frames (strips); no parallel shader compile there. Not verified: any iPhone/iPad, a budget phone, sustained load, or the
+Journey's frame rate on a phone.
+
+### 2026-12-17 - Explore Phase 1: connected shell (uncommitted)
+
+Owner approved Phase 0 with conditions (iPhone benchmark runbook; F3/F12 handled architecturally; no GPU baking that blocks the
+Journey; strip-bake measured beside the running Journey before adoption; F4 resolved before Phase 2; Journey unchanged and any
+shared-renderer change through the parity harness; F7 left alone; budget Android, iPad, sustained-load and thermal stay on the
+validation list). Built, all behind `?explore` and in a lazy chunk: `app/lib/universe/ephemeris.ts` (JPL approximate Keplerian
+elements, checked: Earth heliocentric longitude 102 deg at perihelion, 180 deg at the March equinox) and `clock.ts`;
+`engine/explore.ts` (own renderer and canvas, floating origin in km, logarithmic depth buffer, Sun, eight planets, orbits, seeded
+sky, Director fly-to with log-distance interpolation, quality governor step-down only), `engine/compile.ts` (CompileScheduler: one
+small program per job, compile only in a safe window, flights wait for their programs, ledger), `engine/shaders.ts`,
+`engine/look.ts` (placeholder looks); `app/ui/explore/*` (HUD, overlay, hash routing `#explore/<body>`, inert page, fade-through-black
+transition, entry button). The only change to the Journey is `scene/control.ts` plus a pause/resume hook in `scene/index.ts`
+(behaviour-neutral until called). Added `tools/explore/run-checks.mjs`, `docs/iphone-benchmark.md`, `docs/procedural-fidelity.md`
+(response to the owner's no-image-but-high-quality brief). Headless results: zero compiles while moving, Journey stops drawing
+while Explore is open, scroll and hash restored exactly. Mac frame-time numbers were taken under heavy host load (other
+processes, load average 100+; the unchanged Journey measured worse) and must be repeated on a quiet machine and on phones.
+
+### 2026-12-17 - Phase 1 review follow-ups and procedural-fidelity prototype (uncommitted)
+
+Owner reviewed Phase 1: run the Journey parity harness against a clean baseline, re-measure Explore on a quiet machine and a phone,
+replace the fade through black with camera-based transitions, keep the planets as placeholders, then build a small procedural-fidelity
+prototype (Earth, Jupiter, Saturn's rings) and wait for approval before any Phase 2. Owner also said to skip physical iPhone/iPad testing.
+
+- **Transition rewritten** as a camera match-cut (`journeyControl.pause/resume/pose`, `engine/explore.ts` `beginMatched/flyToMatched`,
+  `app/ui/explore/controller.ts`, `explore.css`): Journey freezes on its last frame, Explore matches the Journey's planet position and size,
+  dissolves in, glides to the arrival view; exit reverses it. Details and limits in [explore-phase1.md](explore-phase1.md).
+- **Parity:** clean baseline of `a7eb254` vs candidate, flag off: 36/36 screenshots within the noise floor; one build-chunking DOM
+  difference (a merged stylesheet, verified lossless); flag on: only the entry button differs. See explore-phase1.md.
+- **Checks re-run on the final build**, both profiles pass. Harness fix: the draw counter keyed the canvas by class name, which changed
+  with the dissolve class.
+- **Prototype** in `app/lib/universe/proto/` and `tools/fidelity/` (dev page `/lab` via `tools/gpu-bench/serve.mjs`): three detail levels, progressive strip
+  baking, calibrated Earth (land 29 %, cloud 65 %), Jupiter with belts and the Great Red Spot, Saturn with real ring radii, ring and planet
+  shadows, optional bloom. Results, limits and four owner questions in [procedural-prototype.md](procedural-prototype.md). Two of my own bugs
+  found by the level comparison and fixed (fbm octave normalisation changing the geography per tier; painted clouds rotating with the body).
+- Not done: phone timings (phone not connected), quiet-machine Mac timings, strip-bake beside the Journey, F4.
+
+### 2026-12-17 - Validations for Phase 2 and stage 2.0 spikes (uncommitted)
+
+Owner approved the assessment, the gates and the open validation items ("everything is approved, go ahead"; iPad run skipped).
+
+- **Parity harness fixed without weakening it:** stylesheet `<link>`s no longer count as elements (they were the Phase 1 false positive); a new
+  rule-by-rule CSS check fails on any removed/changed/added rule and judges rule order by specificity and shared properties, with named, reasoned
+  waivers; harness version 2; `--structure-only` quick mode. It found a real change the old harness hid (14 `.btn` rules now first in the merged
+  stylesheet), analysed as harmless. Negative controls pass. Docs: [parity.md](parity.md), [explore-phase1.md](explore-phase1.md).
+- **F4 closed:** baked gradient/normal channels, not derivatives of 8-bit height (Mac and phone agree).
+- **Prototype measured on the physical phone** (Adreno 720) at all three levels; **Earth Low tone matched to High** with a closed-form airlight/sky veil.
+- **Strip baking beside the live Journey:** harness built (`tools/gpu-bench/serve.mjs --journey`, `tools/fidelity/beside-journey.ts`); Mac run shows no
+  measurable harm but the machine was too loaded to resolve small harm; phone run pending.
+- **Stage 2.0 cost probes (dev pages only):** quadtree descent simulation (`tools/fidelity/tile-sim.mjs`), baked-3D-noise clouds (3.6 to 4x cheaper), precomputed
+  atmosphere tables (136 KB, 4 to 5 ms per frame at 16 samples), GPU fluid for gas giants. Numbers and caveats in the assessment.
+- Incident to remember: a diagnostic phone screenshot taken to see why a phone run had not reported showed the owner's personal screen. It was deleted
+  immediately and not used; after that the phone was only checked by foreground-app name, and left alone when it was in use. Do not screenshot the owner's phone unless asked.
+- Checks: `npm run typecheck`, `check:assets`, `check:universe` (264 checks) pass; both builds verified (see the closing report).
 
 ## Lessons learned (short)
 
