@@ -62,7 +62,7 @@ See the tree in [README.md](README.md). The short version:
 | Chapter layout (text + visual) incl. phone stacking | `app/ui/components/chapter.css` |
 | 3D scene | `app/lib/scene/*` (see architecture doc) |
 | Explore (optional planetary universe, behind `?explore`; Phase 2 stage 2.0 spikes only): engine, data, GLSL, plan, results | `app/lib/universe/*`, `app/ui/explore/*`, [docs/universe-plan.md](docs/universe-plan.md), [docs/explore-phase1.md](docs/explore-phase1.md), [docs/phase0-results.md](docs/phase0-results.md) |
-| Procedural-fidelity prototype, F4 relief test and feasibility benches (dev pages only, not deployed; target is photographic realism) | `app/lib/universe/proto/*`, `tools/fidelity/*`, [docs/procedural-prototype.md](docs/procedural-prototype.md), [docs/photographic-realism-assessment.md](docs/photographic-realism-assessment.md) |
+| Procedural-fidelity prototype, F4 relief test, feasibility benches and the tiled-surface spike (dev pages only, not deployed; target is photographic realism) | `app/lib/universe/proto/*`, `tools/fidelity/*`, [docs/procedural-prototype.md](docs/procedural-prototype.md), [docs/photographic-realism-assessment.md](docs/photographic-realism-assessment.md) |
 | Journey safety net (screenshots + DOM snapshot) | `tools/parity/*`, [docs/parity.md](docs/parity.md) |
 
 ## Rules that took pain to learn — do not break
@@ -85,8 +85,10 @@ See the tree in [README.md](README.md). The short version:
    (`IDLE_AFTER_MS` in `scene/index.ts`); adaptive resolution ignores those slow idle frames. Keep both.
 9. `bake.ts` must stay completely self-contained (no imports, no outer references): its source text becomes the
    worker. A bundler-managed worker file did not start in Next's dev server.
-10. Don't leak personal data: commits use the generic identity "Windomaker Dev"; no emails, tokens or local paths
-   in the repo.
+10. Commits are authored **only** as the owner's GitHub account `siddheshpawarcodes` (author and committer name
+    `siddheshpawarcodes`, the account's GitHub noreply address), with no co-author trailers and no other identity
+    (owner's instruction, 2026-12-18; the older history is under "Windomaker Dev" and stays as it is). Don't leak personal
+    data: no personal emails, tokens or local paths in the repo.
 11. **Everything you see is generated in code (asset policy).** No raster, video, texture or model files under `public/`
    or `app/` (SVG is fine: UI art and the favicon), and no image loaders (`TextureLoader`, `new Image()`, …) or external
    URLs in `app/lib/scene` or `app/lib/universe`. `scripts/check-assets.mjs` enforces it before every build. The one

@@ -32,6 +32,7 @@ function resolveFile(urlPath) {
   let rel;
   if (urlPath === '/' || urlPath === '/index.html') return join(root, 'tools', 'gpu-bench', 'index.html');
   if (urlPath === '/lab') return join(root, 'tools', 'fidelity', 'index.html'); // procedural-fidelity prototype
+  if (urlPath === '/tiles') return join(root, 'tools', 'fidelity', 'tiles.html'); // tiled surface spike
   if (urlPath === '/feas') return join(root, 'tools', 'fidelity', 'feas.html'); // feasibility benches
   if (urlPath === '/f4') return join(root, 'tools', 'fidelity', 'f4.html'); // relief experiment (F4)
   if (urlPath.startsWith('/vendor/three/build/')) rel = join('node_modules', 'three', 'build', urlPath.slice('/vendor/three/build/'.length));
@@ -107,7 +108,7 @@ const server = createServer((req, res) => {
   if (url.pathname === '/ping') return send(res, 200, 'pong');
   // --journey <origin>: serve the real site (a local production server) through this server so a test module can be injected into
   // the page, i.e. run next to the live Journey renderer in the SAME page. Only the bench routes below are answered here.
-  if (journeyOrigin && !/^\/(repo|vendor|lab|feas|f4)(\/|$)/.test(url.pathname)) return proxyJourney(req, res, url);
+  if (journeyOrigin && !/^\/(repo|vendor|lab|feas|f4|tiles)(\/|$)/.test(url.pathname)) return proxyJourney(req, res, url);
   const file = resolveFile(decodeURIComponent(url.pathname));
   if (!file) return send(res, 404, 'not found');
   try {

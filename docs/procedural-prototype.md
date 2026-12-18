@@ -176,6 +176,16 @@ Individual strips cost 0.1 to 0.2 ms of CPU submit time (max 26 to 57 ms for the
 in use when it was due; the same page runs there with `adb reverse tcp:8788 tcp:8788` and `?auto=1&label=android-phone`); it is the one that decides the strip budget,
 because a quiet phone is a far better instrument than this Mac.
 
+## Tiled-surface spike (stage 2.0)
+
+`app/lib/universe/proto/tiles.ts` (class `TiledPlanet`), page `/tiles` on the bench server, `tools/fidelity/tiles-main.ts`, runner `tools/fidelity/run-tiles.mjs`.
+Headless on the Mac: `node tools/gpu-bench/serve.mjs --out <folder> --port 8788`, then
+`node tools/fidelity/run-tiles.mjs --url "http://localhost:8788/tiles?mode=both&layers=400&runs=20:1,20:2,20:4" --out <folder outside the repo>`.
+Query parameters: `mode=view|hold|descent|gen|both` (`view` is a live loop for watching: `down`, `up`, `low` set its seconds and lowest altitude), `runs=<seconds>:<tiles per frame>,...`, `layers` (cache size), `tile` (256), `bias` (LOD bias, 0 strict, 0.5 relaxed),
+`look=x,y,z` (view direction on the planet), `alts=...` (hold altitudes, km), `sunElev`, `gen=1` (batched per-tile cost), `scan=1` (rank directions by land and relief), `w`/`h`.
+Hold mode also writes tile-level tint (`lod-*`), slope (`slope-*`) and height (`height-*`) debug views. Results and caveats: [assessment section 4](photographic-realism-assessment.md).
+On the phone: `adb reverse tcp:8788 tcp:8788`, open `http://localhost:8788/tiles?auto=1&label=android-phone&mode=descent&runs=5:2,5:4` (pending).
+
 ## Known limitations (this round)
 
 - No physical iPhone or iPad testing (owner's instruction, 2026-12-17). Kept on the pre-release checklist; the runbook is

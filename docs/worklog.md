@@ -8,7 +8,7 @@ current. Add a dated entry for every meaningful change. No secrets, personal det
 - [ ] **Explore: Phase 1 shell built; photographic-realism target and staged Phase 2 approved by the owner (2026-12-17); stage 2.0 (spikes) in
       progress, nothing past the spikes built.** The owner changed the target from stylised to photographic realism; the assessment and gates are in
       [photographic-realism-assessment.md](photographic-realism-assessment.md). Reports: [explore-phase1.md](explore-phase1.md),
-      [procedural-prototype.md](procedural-prototype.md). Plan: [universe-plan.md](universe-plan.md). **Nothing is committed.** Stage 2.1 (Earth hero)
+      [procedural-prototype.md](procedural-prototype.md). Plan: [universe-plan.md](universe-plan.md). **Phase 0 to 1 work and the 2026-12-17 validations are committed on branch `explore-universe-phase1` (not merged to `main`; the owner pushes).** Stage 2.1 (Earth hero)
       needs numeric datasets: each download needs the owner's explicit permission first (name, source, size).
 - [ ] **Phone runs pending (phone was in use / locked when due):** strip baking beside the live Journey (`serve.mjs --journey`), the baked-volume
       cloud bench and the precomputed-atmosphere bench (`/feas`), and the tile bench on the phone's GPU with real rendering. Commands in
@@ -167,7 +167,7 @@ prototype (Earth, Jupiter, Saturn's rings) and wait for approval before any Phas
   found by the level comparison and fixed (fbm octave normalisation changing the geography per tier; painted clouds rotating with the body).
 - Not done: phone timings (phone not connected), quiet-machine Mac timings, strip-bake beside the Journey, F4.
 
-### 2026-12-17 - Validations for Phase 2 and stage 2.0 spikes (uncommitted)
+### 2026-12-17 - Validations for Phase 2 and stage 2.0 spikes
 
 Owner approved the assessment, the gates and the open validation items ("everything is approved, go ahead"; iPad run skipped).
 
@@ -184,6 +184,20 @@ Owner approved the assessment, the gates and the open validation items ("everyth
 - Incident to remember: a diagnostic phone screenshot taken to see why a phone run had not reported showed the owner's personal screen. It was deleted
   immediately and not used; after that the phone was only checked by foreground-app name, and left alone when it was in use. Do not screenshot the owner's phone unless asked.
 - Checks: `npm run typecheck`, `check:assets`, `check:universe` (264 checks) pass; both builds verified (see the closing report).
+
+### 2026-12-18 - Tiled-surface spike, stage 2.0
+
+- **Real tiled renderer on the Mac** (`app/lib/universe/proto/tiles.ts`, `tools/fidelity/tiles*.{html,ts}`, `run-tiles.mjs`, route `/tiles` in `tools/gpu-bench/serve.mjs`): cube-sphere quadtree, 256 px tiles in
+  one texture array (slope + height, baked gradient per F4), GPU tile generation with a per-frame budget, parent fallback, skirts. Dev only, nothing in the site imports it.
+- Findings (full numbers in the assessment, section 4): batched generation 2.7 to 3.5 ms per tile on the Mac; steady frame 4 to 6 ms; a view needs 110 to 250 tiles below 4,000 km at a strict LOD (the earlier
+  simulation said about 50, so it was optimistic by 2 to 5x); a relaxed LOD removes 30 to 40 %; the cache needs about 1.3x the needed count (400 layers = 100 MB strict; the 160-layer first try thrashed);
+  cold descents 12,000 to 400 km hold the frame lock at 4 tiles per frame in 5 s (2 frames of 33 ms), and at 1 to 2 tiles per frame in 20 s.
+- The spike's picture is not photographic (noise terrain, analytic colour): it proves mechanics and cost only.
+- Bugs found on the way: a `gl.finish()` timing that measured nothing (replaced by a one-pixel read-back); a descent test that reused a warm cache (added `clear()`); a terrain gain above 0.5 per octave
+  that made slope grow toward the texel scale (noisy gradients), fixed with a banded model (coarse + detail whose gain drops to 0.5 below about 10 km).
+- A live loop for the owner to watch: `/tiles?mode=view` (descent, linger, climb, repeat, with a readout).
+- Commit identity changed by the owner's instruction: from now on every commit is authored only as `siddheshpawarcodes` (GitHub noreply address, no co-author line); AGENTS.md rule 10 updated. Earlier commits keep the old generic identity.
+- Not done: phone runs (phone not connected), mips, displacement, tiles beside the live Journey.
 
 ## Lessons learned (short)
 
