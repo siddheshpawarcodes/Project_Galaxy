@@ -31,6 +31,9 @@ export interface SurfaceSource {
   uniformsGlsl?: string;
   /** GLSL defining `vec3 shadeSurface(vec3 up, vec3 N, float h, float slope, float auxv, vec3 L, vec3 V, vec3 P)` (P is the position in km from the planet centre); see DEFAULT_SHADE. Draw-time uniforms `uSea` and `uR` are in scope, as are NOISE_GLSL and `sst`. */
   shadeGlsl?: string;
+  /** GLSL defining `vec4 bakeAlbedo(vec3 p, float h, float slope, float aux, float pxKm)`: evaluated once per tile texel (and mip) into a second tile array, so the draw shader samples it instead of recomputing it per pixel.
+   *  Return linear rgb in 0..1 (stored as sqrt for 8-bit precision) and one more 0..1 value; the draw shader reads them as `gBaked` (rgb squared, a as is). `uSea` and `uR` are in scope. */
+  bakeGlsl?: string;
   /** Extra uniforms for the draw (shading) shader. */
   drawUniforms?: Record<string, THREE.IUniform>;
 }
@@ -69,6 +72,20 @@ float elev(vec3 p, float oct){
 };
 
 const FULLSCREEN_VERT = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
+
+const bakeFrag = (src: SurfaceSource) => /* glsl */ `precision highp float; precision highp int; precision highp sampler2DArray;
+uniform sampler2DArray tSrc; uniform float uFace, uLayer, uMip, uP, uPxKm, uSea, uR; uniform vec3 uRect;
+float sst(float a, float b, float x){ float t = clamp((x - a)/(b - a), 0., 1.); return t*t*(3. - 2.*t); }
+${NOISE_GLSL}
+${CUBE_GLSL}
+${src.bakeGlsl}
+void main(){
+  ivec2 k = ivec2(gl_FragCoord.xy);
+  vec4 s = texelFetch(tSrc, ivec3(k, int(uLayer)), int(uMip));
+  vec3 p = cubeDir(uFace, uRect.xy + uRect.z*vec2(k)/(uP - 1.));
+  vec4 o = bakeAlbedo(p, s.b, length(s.rg - .5), s.a, uPxKm);
+  gl_FragColor = vec4(sqrt(clamp(o.rgb, 0., 1.)), clamp(o.a, 0., 1.));
+}`;
 
 const genFrag = (src: SurfaceSource) => /* glsl */ `precision highp float; varying vec2 vUv; uniform float uFace, uOct, uP, uHK, uR; uniform vec3 uRect;
 ${NOISE_GLSL}
@@ -129,10 +146,11 @@ vec3 shadeSurface(vec3 up, vec3 N, float h, float slope, float auxv, vec3 L, vec
 }`;
 
 const patchFrag = (src: SurfaceSource) => /* glsl */ `precision highp float; precision highp sampler2DArray;
-uniform sampler2DArray tTiles; uniform vec3 uSun; uniform float uSea, uP, uTint, uR;
+uniform sampler2DArray tTiles, tAlbedo; uniform vec3 uSun; uniform float uSea, uP, uTint, uR;
 varying vec3 vDir; varying vec3 vTu; varying vec3 vTv; varying vec3 vTex; varying float vLevel; varying vec3 vPosW;
 float sst(float a, float b, float x){ float t = clamp((x - a)/(b - a), 0., 1.); return t*t*(3. - 2.*t); }
 ${NOISE_GLSL}
+vec4 gBaked = vec4(0.);
 ${src.shadeGlsl ?? DEFAULT_SHADE}
 void main(){
   vec2 tuv = (vTex.xy*(uP - 1.) + .5)/uP;
@@ -141,6 +159,7 @@ void main(){
   vec3 up = normalize(vDir);
   vec3 N = normalize(up - g.x*vTu - g.y*vTv);
   vec3 L = normalize(uSun), V = normalize(cameraPosition - vPosW);
+  ${src.bakeGlsl ? 'vec4 bk = texture(tAlbedo, vec3(tuv, vTex.z)); gBaked = vec4(bk.rgb*bk.rgb, bk.a);' : ''}
   vec3 col = shadeSurface(up, N, h, length(g), s.a, L, V, vPosW);
   if (uTint > 4.5){ vec2 dx = dFdx(tuv*uP), dy = dFdy(tuv*uP); float lod = log2(max(max(length(dx), length(dy)), 1e-4)); gl_FragColor = vec4(vec3(clamp(lod/3., 0., 1.)), 1.); return; }
   if (uTint > 3.5){ gl_FragColor = vec4(vec3(length(textureLod(tTiles, vec3(tuv, vTex.z), 2.).rg - .5)*10.), 1.); return; }
@@ -174,6 +193,9 @@ export class SurfaceEngine {
 
   private readonly r: THREE.WebGLRenderer;
   private readonly rt: THREE.WebGLArrayRenderTarget;
+  private readonly rtA: THREE.WebGLArrayRenderTarget | null; private readonly bakeMat: THREE.ShaderMaterial | null; private readonly bakeScene = new THREE.Scene();
+  /** Set false to skip the bake pass (cost measurements only; the baked colour is then missing). */
+  bakeOn = true;
   private readonly genScene = new THREE.Scene();
   private readonly genCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly genMat: THREE.ShaderMaterial;
@@ -184,7 +206,7 @@ export class SurfaceEngine {
   private readonly octaves: (level: number) => number;
   private readonly iTile: THREE.InstancedBufferAttribute; private readonly iSub: THREE.InstancedBufferAttribute; private readonly iLevel: THREE.InstancedBufferAttribute;
   private readonly geometry = new THREE.InstancedBufferGeometry();
-  private frame = 0; private refMs = 1000; private mipsFixed = false; private readonly px = new Uint8Array(4);
+  private frame = 0; private refMs = 1000; private readonly mipsFixed = new Set<THREE.Texture>(); private readonly px = new Uint8Array(4);
   private readonly frustum = new THREE.Frustum(); private readonly m4 = new THREE.Matrix4(); private readonly tmp = new THREE.Vector3(); private readonly camPos = new THREE.Vector3();
   private static readonly MAX_INSTANCES = 1536;
 
@@ -194,17 +216,15 @@ export class SurfaceEngine {
     this.tilePx = o.tilePx ?? t.tilePx; this.layers = o.layers ?? t.layers; this.lodBias = o.lodBias ?? t.lodBias; this.budget = o.budget ?? t.budget; this.maxBudget = o.maxBudget ?? t.maxBudget;
     this.mipLevels = Math.max(1, Math.min(o.mips ?? t.mips, Math.floor(Math.log2(this.tilePx)) - 2)); this.maxLevel = o.maxLevel ?? 10;
     this.octaves = o.source.octaves ?? ((l) => l + 2); // Nyquist: the finest noise octave of the terrain sources is about 2.5 texels at level + 2 (level + 8 aliased badly at coarse levels)
-    this.cacheBytes = this.layers * this.tilePx * this.tilePx * 4 * (this.mipLevels > 1 ? 1.33 : 1);
-    this.rt = new THREE.WebGLArrayRenderTarget(this.tilePx, this.tilePx, this.layers, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: this.mipLevels > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
-    // WebGLArrayRenderTarget replaces its texture and ignores the filter options (three r160), so set the filters on the texture itself.
-    this.rt.texture.generateMipmaps = false; this.rt.texture.wrapS = this.rt.texture.wrapT = THREE.ClampToEdgeWrapping;
-    this.rt.texture.minFilter = this.mipLevels > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; this.rt.texture.magFilter = THREE.LinearFilter;
-    if (this.mipLevels > 1) (this.rt.texture as unknown as { mipmaps: object[] }).mipmaps = Array.from({ length: this.mipLevels }, () => ({}));
+    this.cacheBytes = this.layers * this.tilePx * this.tilePx * 4 * (this.mipLevels > 1 ? 1.33 : 1) * (o.source.bakeGlsl ? 2 : 1);
+    this.rt = this.newTileTarget(); this.rtA = o.source.bakeGlsl ? this.newTileTarget() : null;
     for (let i = this.layers - 1; i >= 0; i--) this.free.push(i);
 
     const frag = genFrag(o.source);
     this.genMat = new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader: frag, uniforms: { uFace: { value: 0 }, uOct: { value: 8 }, uP: { value: this.tilePx }, uHK: { value: o.source.reliefKm }, uR: { value: o.radiusKm }, uRect: { value: new THREE.Vector3() }, ...o.source.uniforms }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.genMat); q.frustumCulled = false; this.genScene.add(q);
+    this.bakeMat = o.source.bakeGlsl ? new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader: bakeFrag(o.source), uniforms: { tSrc: { value: this.rt.texture }, uFace: { value: 0 }, uLayer: { value: 0 }, uMip: { value: 0 }, uP: { value: this.tilePx }, uPxKm: { value: 1 }, uSea: { value: o.sea ?? 0.5 }, uR: { value: o.radiusKm }, uRect: { value: new THREE.Vector3() } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending }) : null;
+    if (this.bakeMat) { const bq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bakeMat); bq.frustumCulled = false; this.bakeScene.add(bq); }
 
     const N = o.grid ?? 24; const pos: number[] = [], idx: number[] = [];
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) pos.push(i / N, j / N, 0);
@@ -225,7 +245,7 @@ export class SurfaceEngine {
     this.iLevel = new THREE.InstancedBufferAttribute(new Float32Array(M), 1).setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('iTile', this.iTile); this.geometry.setAttribute('iSub', this.iSub); this.geometry.setAttribute('iLevel', this.iLevel);
     this.geometry.instanceCount = 0;
-    this.drawMat = new THREE.ShaderMaterial({ vertexShader: PATCH_VERT, fragmentShader: patchFrag(o.source), side: THREE.DoubleSide, uniforms: { tTiles: { value: this.rt.texture }, uSun: { value: new THREE.Vector3(0.7, 0.3, 0.6).normalize() }, uSea: { value: o.sea ?? 0.5 }, uP: { value: this.tilePx }, uTint: { value: 0 }, uR: { value: o.radiusKm }, ...o.source.drawUniforms, uFaceKm: { value: FACE_UNIT * o.radiusKm } } });
+    this.drawMat = new THREE.ShaderMaterial({ vertexShader: PATCH_VERT, fragmentShader: patchFrag(o.source), side: THREE.DoubleSide, uniforms: { tTiles: { value: this.rt.texture }, tAlbedo: { value: this.rtA ? this.rtA.texture : null }, uSun: { value: new THREE.Vector3(0.7, 0.3, 0.6).normalize() }, uSea: { value: o.sea ?? 0.5 }, uP: { value: this.tilePx }, uTint: { value: 0 }, uR: { value: o.radiusKm }, ...o.source.drawUniforms, uFaceKm: { value: FACE_UNIT * o.radiusKm } } });
     this.mesh = new THREE.Mesh(this.geometry, this.drawMat); this.mesh.frustumCulled = false;
 
     for (let f = 0; f < 6; f++) { this.make(f, 0, 0, 0, true); for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) this.make(f, 1, x, y, true); }
@@ -256,7 +276,15 @@ export class SurfaceEngine {
       u.uP.value = this.tilePx >> m; u.uOct.value = Math.max(3, oct - m);
       this.rt.viewport.set(0, 0, this.tilePx >> m, this.tilePx >> m); // three keeps the full-size viewport for a mip level otherwise, and the level would receive only a zoomed corner of the tile
       this.r.setRenderTarget(this.rt, layer, m); this.r.render(this.genScene, this.genCam);
-      if (m === 0 && !this.mipsFixed && this.mipLevels > 1) this.fixMips(); // must happen before the first render into level 1: GL needs a complete chain
+      if (m === 0) this.fixMips(this.rt.texture); // must happen before the first render into level 1: GL needs a complete chain
+    }
+    if (this.rtA && this.bakeOn) {
+      const bu = this.bakeMat!.uniforms; bu.uFace.value = f; bu.uLayer.value = layer; (bu.uRect.value as THREE.Vector3).set(x / n, y / n, 1 / n);
+      for (let m = 0; m < this.mipLevels; m++) {
+        const P = this.tilePx >> m; bu.uMip.value = m; bu.uP.value = P; bu.uPxKm.value = (FACE_UNIT * this.radiusKm) / n / P;
+        this.rtA.viewport.set(0, 0, P, P); this.r.setRenderTarget(this.rtA, layer, m); this.r.render(this.bakeScene, this.genCam);
+        if (m === 0) this.fixMips(this.rtA.texture);
+      }
     }
     if (this.timeGeneration) { const gl = this.r.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.px); }
     const k = this.key(f, l, x, y);
@@ -266,11 +294,21 @@ export class SurfaceEngine {
   }
 
   /** Mip levels are allocated one by one, so tell GL the chain ends at our last level (otherwise the texture is incomplete and samples as black). */
-  private fixMips() {
+  private fixMips(texture: THREE.Texture) {
+    if (this.mipLevels < 2 || this.mipsFixed.has(texture)) return;
     const gl = this.r.getContext() as WebGL2RenderingContext; const props = (this.r as unknown as { properties: { get(o: object): { __webglTexture?: WebGLTexture } } }).properties;
-    const tex = props.get(this.rt.texture).__webglTexture; if (!tex) return;
+    const tex = props.get(texture).__webglTexture; if (!tex) return;
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, this.mipLevels - 1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-    this.mipsFixed = true;
+    this.mipsFixed.add(texture);
+  }
+
+  private newTileTarget() {
+    const t = new THREE.WebGLArrayRenderTarget(this.tilePx, this.tilePx, this.layers, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false });
+    // WebGLArrayRenderTarget replaces its texture and ignores the filter options (three r160), so set them on the texture itself.
+    t.texture.generateMipmaps = false; t.texture.wrapS = t.texture.wrapT = THREE.ClampToEdgeWrapping;
+    t.texture.minFilter = this.mipLevels > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.texture.magFilter = THREE.LinearFilter;
+    if (this.mipLevels > 1) (t.texture as unknown as { mipmaps: object[] }).mipmaps = Array.from({ length: this.mipLevels }, () => ({}));
+    return t;
   }
 
   private select(camera: THREE.PerspectiveCamera, heightPx: number): Leaf[] {
@@ -365,5 +403,5 @@ export class SurfaceEngine {
     return { msPerTile: +(wall / Math.max(1, made)).toFixed(2), wallMs: +wall.toFixed(1) };
   }
 
-  dispose() { this.rt.dispose(); this.geometry.dispose(); this.genMat.dispose(); this.drawMat.dispose(); }
+  dispose() { this.rt.dispose(); this.rtA?.dispose(); this.bakeMat?.dispose(); this.geometry.dispose(); this.genMat.dispose(); this.drawMat.dispose(); }
 }

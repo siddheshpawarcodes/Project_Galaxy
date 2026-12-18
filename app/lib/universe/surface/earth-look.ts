@@ -105,23 +105,27 @@ vec3 earthGround(vec3 up, float alt, float slope, float coastKm, float px){
 }
 `;
 
-/** Earth surface shading: ground from the climate, ocean, sea ice, glint, cloud shadows, aerial perspective. */
+/** Baked once per tile texel (engine `bakeGlsl`): land albedo with snow and ice sheets in rgb, sea-ice cover in a. Needs uSea. */
+export const EARTH_BAKE_GLSL = /* glsl */ `
+${EARTH_GROUND_GLSL}
+vec4 bakeAlbedo(vec3 up, float h, float slope, float aux, float pxKm){
+  float aLat = degrees(abs(asin(clamp(up.y, -1., 1.))));
+  float iceLat = sst(66., 76., aLat + 7.*(fbm(up*9., 4.) - .5));
+  return vec4(earthGround(up, max(h - uSea, 0.)*14., slope, (aux*2. - 1.)*3000., pxKm), iceLat);
+}`;
+
+/** Earth surface shading: baked ground (EARTH_BAKE_GLSL), ocean, sea ice, glint, cloud shadows, aerial perspective. */
 export const earthShadeGlsl = (halfSteps: number, cloudBias: number) => /* glsl */ `
 #define CLOUD_BIAS ${cloudBias.toFixed(3)}
 ${atmoGlsl(halfSteps)}
 ${CLOUD_GLSL}
-${EARTH_GROUND_GLSL}
 vec3 shadeSurface(vec3 up, vec3 N, float h, float slope, float aux, vec3 L, vec3 V, vec3 P){
-  float aLat = degrees(abs(asin(clamp(up.y, -1., 1.))));
-  float alt = max(h - uSea, 0.)*14.;
-  float coastKm = (aux*2. - 1.)*3000.;
-  float px = length(fwidth(P));
   float water = 1. - sst(uSea - .004, uSea + .004, h);
-  vec3 land = earthGround(up, alt, slope, coastKm, px);
+  vec3 land = gBaked.rgb;
   float depth = clamp((uSea - h)/.33, 0., 1.), shelf = 1. - sst(0., .09, depth);
   vec3 sea = mix(vec3(.004, .026, .14), vec3(.01, .09, .12), shelf*shelf);
   sea = mix(sea, vec3(.02, .16, .15), shelf*shelf*shelf*.6);
-  float iceLat = sst(66., 76., aLat + 7.*(fbm(up*9., 4.) - .5));
+  float iceLat = gBaked.a;
   vec3 base = mix(sea, vec3(.68, .72, .78), iceLat);
   float isIce = iceLat*water;
   vec3 alb = mix(land, base, water);

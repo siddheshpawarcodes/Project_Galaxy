@@ -111,11 +111,12 @@ async function main() {
   if (only === 'earth') { // Earth views: ?only=earth&views=lat:lon:altKm[:sunElev],...
     const half = Number(q.get('half') || 6), bias = q.get('bias') ? Number(q.get('bias')) : undefined; const t0 = performance.now(); const src = createEarthSource({ halfSteps: half, cloudBias: bias }); report.earthBuildMs = +(performance.now() - t0).toFixed(0);
     const rows: unknown[] = [];
+    if (q.get('tilebench')) { const eb = make('high', {}, src); const on = eb.benchGenerate(48, 9); eb.bakeOn = false; const off = eb.benchGenerate(48, 9); eb.bakeOn = true; report.earthTileMs = { withBake: on.msPerTile, withoutBake: off.msPerTile }; eb.dispose(); }
     for (const v of (q.get('views') || '20:20:25000:55,40:15:3000,28:87:1200,27:-81:300,-5:110:300').split(',')) {
       const [lat, lon, alt, se] = v.split(':').map(Number); out.textContent = `earth ${v}…`; await sleep(50);
       earthDir(lat, lon, LOOK); sunElevDeg = se || 25; const e = make((q.get('tier') as SurfaceTier) || 'high', {}, src);
       const look = q.get('nolook') ? null : createEarthLook(R, e.sunUniform, { halfSteps: half, cloudBias: bias }); if (look) scene.add(look.clouds, look.atmosphere);
-      e.debug = Number(q.get('dbg') || 0);
+      e.debug = Number(q.get('dbg') || 0); e.bakeOn = !q.get('nobake');
       const g0 = performance.now(); fill(e, alt); const fillMs = performance.now() - g0;
       const t: number[] = []; for (let i = 0; i < 12; i++) { const a = performance.now(); e.update(camera, H); renderer.render(scene, camera); sync(); t.push(performance.now() - a); }
       rows.push({ view: v, needed: e.stats.needed, resident: e.residentCount, fillMs: +fillMs.toFixed(0), frameMs: pct(t, .5), sharp: +e.stats.sharpness.toFixed(3) });

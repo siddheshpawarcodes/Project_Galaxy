@@ -227,6 +227,12 @@ Owner approved downloading two files ("yes download the two Natural Earth files"
   Mask distance is good to half a pixel but blind to islands under a pixel (99th percentile 68 km), so coast placement and sub-2 km roughening need a vector distance (not built; design in `docs/stage-2-1-earth-land.md`).
 - Open: phone timings (use 2048x1024 there; the 4096x2048 transform needs about 72 MB); lakes, ice shelves and sea ice as overlay layers (the lakes layer needs the owner's permission to download); vector `coastSignedDistanceKm`.
 
+### 2026-12-18 - Stage 2.1f: bake the Earth ground into the tiles (dev only)
+
+- Engine: optional `SurfaceSource.bakeGlsl` renders a second tile array (`tAlbedo`, rgb stored as sqrt plus one value) once per texel and mip; the draw shader reads it as `gBaked`. Earth bakes land albedo (climate, snow, ice sheets) and sea-ice cover (`EARTH_BAKE_GLSL`).
+- Measured on the Mac iGPU: regional frames 24.7 to 18.7 ms (3000 km) and 21.8 to 16.2 ms (300 km), look unchanged; tiles cost 5.8 ms instead of 2.1 ms and the cache doubles. Phone not run, so the Low tier is still unproven.
+- Reference photos: the owner recommended NASA references for Earth, Jupiter, Saturn and Mars. They are for side-by-side comparison only, kept outside the repo (shared notes folder), never loaded by the site; not downloaded yet (needs the owner's yes on specific files).
+
 ### 2026-12-18 - Stages 2.1d to 2.1e: Earth look (dev only)
 
 - `app/lib/universe/surface/earth-look.ts`: climate-driven ground, ice, ocean, one shared single-scattering atmosphere march (surface, limb shell, clouds), a cloud layer with coverage by circulation and cloud shadows on the ground, plus a map pass for numeric checks (cloud cover 68 % at the chosen bias; target about 67 %).

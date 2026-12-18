@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { EARTH_LAND_B64 } from '../data/earth-land';
 import { coastDistanceKm, decodeLand, rasteriseLand } from '../data/earth-land-decode';
 import { NOISE_TERRAIN, type SurfaceSource } from './engine';
-import { earthShadeGlsl, type EarthLookOptions } from './earth-look';
+import { EARTH_BAKE_GLSL, earthShadeGlsl, type EarthLookOptions } from './earth-look';
 
 export const EARTH_RADIUS = 6371.0088;
 const W = 2048, H = 1024;
@@ -41,6 +41,7 @@ export function createEarthSource(o: EarthLookOptions = {}): SurfaceSource {
     uniforms: { tCoast: { value: tCoast } },
     uniformsGlsl: 'uniform sampler2D tCoast;',
     auxGlsl: 'float aux(vec3 p, float h){ return clamp(coastKm(p)/3000., -1., 1.)*.5 + .5; }',
+    bakeGlsl: EARTH_BAKE_GLSL,
     shadeGlsl: earthShadeGlsl(o.halfSteps ?? 6, o.cloudBias ?? 0.645),
     elevGlsl: `${NOISE_TERRAIN.elevGlsl.replace('float elev(', 'float elevNoise(')}
 float coastKm(vec3 p){ return texture2D(tCoast, vec2(atan(-p.z, p.x)*.15915494 + .5, .5 - asin(clamp(p.y, -1., 1.))*.31830989)).r; }
