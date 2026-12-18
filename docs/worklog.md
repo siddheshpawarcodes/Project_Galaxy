@@ -262,6 +262,11 @@ Owner approved downloading two files ("yes download the two Natural Earth files"
   The engine gained `SurfaceSource.uniforms` / `uniformsGlsl` for a body's own data textures.
 - Commit identity: `siddheshpawarcodes` only (AGENTS.md rule 10).
 
+### 2026-12-18 - Stage 2.3 first cut: procedural Mars source (dev page only, relief still broken)
+
+- New `app/lib/universe/surface/mars.ts` (`createMarsSource`, `createMarsLook`) and an `only=mars` block in `tools/fidelity/surface-main.ts`; design, parameters (all recalled from memory) and the list of what differs from the NASA photo in [stage-2-3-mars.md](stage-2-3-mars.md).
+- Colour, dust haze and limb render plausibly and cost 2 to 10 ms per frame on the Mac (tile 10.8 / 24.7 ms at level 6 / 9 with the colour bake). **Relief does not show**: the Mars tile height and slope debug views are saturated/black even with a constant height function, unlike Earth; cause not found. The site, `app/lib/scene/*`, `public/` and the Mars JPEG allow-list are untouched.
+
 ## Lessons learned (short)
 
 - Profile before optimising: the planet shader, not the geometry, was the bottleneck.
