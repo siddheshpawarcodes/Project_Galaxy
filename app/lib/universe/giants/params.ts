@@ -134,6 +134,8 @@ export interface RingSegment {
   r1: number;
   tau0: number;
   tau1: number;
+  /** optional piecewise-linear optical depth, [radius km, tau] pairs inside [r0, r1]; replaces the straight line from tau0 to tau1 */
+  knots?: Array<[number, number]>;
   /** single-scattering albedo of the particles (brightness) and dustiness 0..1 (forward scattering) */
   albedo: [number, number, number];
   dust: number;

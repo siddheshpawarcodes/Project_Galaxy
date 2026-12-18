@@ -27,20 +27,25 @@ ${NOISE_GLSL}
 uniform sampler2D tRingA; uniform sampler2D tRingB;
 uniform vec3 uCamT, uSunT;
 uniform vec4 uRingKm;     // x inner, y outer (km), z planet equatorial radius (km), w flattening factor (1 - f)
-uniform float uExposure, uFade, uGain, uFine;
+uniform float uExposure, uFade, uGain, uFine, uSunAng;   // uSunAng: angular radius of the sun's disc (rad)
 uniform vec4 uWaveA[NWAVE];  // r (km), wavelength at the start (km), amplitude, extent (km)
 uniform vec4 uWaveB[NWAVE];  // arm number, phase, 0, 0
 float hgN(float c, float g){ float g2 = g*g; return (1. - g2)/pow(max(1. + g2 - 2.*g*c, 1e-4), 1.5); }
 vec3 display(vec3 c){ return pow(1. - exp(-c), vec3(1./2.2)); }
 float n1(float x){ float i = floor(x), f = x - i; f = f*f*(3. - 2.*f); return mix(hash13(vec3(i, 1.7, 3.1)), hash13(vec3(i + 1., 1.7, 3.1)), f); }
 
+/** Fraction of the sun that reaches the ring point P (ring frame, planet radii): the shadow of the oblate planet is a cylinder along the sun direction.
+ *  In "sphere space" (y divided by 1 - flattening) the planet is the unit sphere and the sun direction is mapped the same way, so the shadow is the set of
+ *  points whose line towards the sun passes within 1 of the centre. The penumbra half-width is the sun's angular radius times the distance to the
+ *  planet along that line (that is how a finite disc softens a shadow edge), plus half a pixel so the edge does not alias. */
 float planetShadow(vec3 P){
   float fl = uRingKm.w;
   vec3 Ps = vec3(P.x, P.y/fl, P.z), Ss = vec3(uSunT.x, uSunT.y/fl, uSunT.z);
-  float tcl = -dot(Ps, Ss)/dot(Ss, Ss);
-  if (tcl <= 0.) return 1.;
-  float d = length(Ps + Ss*tcl);
-  return smoothstep(.996, 1.004, d);
+  Ss /= length(Ss);
+  float s = -dot(Ps, Ss);                      // distance along the sun line to the point of closest approach to the planet's centre
+  float d = length(Ps + Ss*s);                 // closest-approach distance
+  float w = max(s*uSunAng, 0.) + .5*fwidth(d) + 1e-5;
+  return s <= 0. ? 1. : smoothstep(1. - w, 1. + w, d);
 }
 
 void main(){
@@ -87,7 +92,9 @@ void main(){
     I = w*Ph*.25*refl*(1. + 1.1*(1. - exp(-tauE))*dot(w, vec3(.3333)));
   } else {
     float tr = abs(mu0 - mu) < 1e-3 ? (tauE/mu0)*exp(-tauE/mu0) : mu0/(mu0 - mu)*(exp(-tauE/mu0) - exp(-tauE/mu));
-    I = w*Ph*.25*tr + w*.05*(1. - exp(-tauE/mu0))*exp(-tauE/(2.*mu));
+    // direct transmission plus the diffuse light that leaks through (the second part only matters for thick rings: it decays slowly with tau, which is what
+    // keeps the middle of the B ring a dark brown instead of black on its unlit face)
+    I = w*Ph*.25*tr + w*(.05*exp(-tauE/(2.*mu)) + .035*smoothstep(1., 3., tauE)*exp(-.4*tauE))*(1. - exp(-tauE/mu0));
   }
   // grain: speckle visible only at very close range
   float fg = 1. - smoothstep(.12, .6, fpKm);

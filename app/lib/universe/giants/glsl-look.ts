@@ -64,23 +64,39 @@ ${ATM_COMMON}
 uniform samplerCube tAlb; uniform sampler2D tTrans; uniform sampler2D tRingA;
 uniform vec3 uCamS, uCamT, uSunT, uHazeW;
 uniform float uFlat, uExposure, uFade, uDetail, uTexel, uMinnaert, uWrap, uHazeG, uSunE, uDebug;
-uniform vec4 uRing;   // x inner radius, y outer radius (planet radii), z 1 when the planet has rings, w unused
+uniform vec4 uRing;   // x inner radius, y outer radius (planet radii), z 1 when the planet has rings, w angular radius of the sun's disc (rad)
+uniform float uRingN;  // texels of the ring table
 const float PIc = 3.14159265;
 float phR(float c){ return .0596831*(1. + c*c); }
 float phHG(float c, float g){ float g2 = g*g; return .0795775*(1. - g2)/pow(max(1. + g2 - 2.*g*c, 1e-4), 1.5); }
 vec3 display(vec3 c){ return pow(1. - exp(-c), vec3(1./2.2)); }
 
-/** Fraction of sunlight that reaches the deck point P (true space) through the rings. */
+/** Fraction of sunlight that reaches the deck point P (true space) through the rings.
+ *  The sun ray from P crosses the ring plane at radius rho, where the ring's optical depth tau sets the transmitted fraction exp(-tau/mu0). The sun is a
+ *  disc, not a point: rays from its two edges cross the ring plane a distance t*a/mu0 apart (t the path length to the plane, a the sun's angular radius,
+ *  mu0 the sun's elevation sine), so the shadow is the ring profile of transmittance smoothed over that width (about 100-500 km at Saturn) and, never
+ *  narrower than one pixel, over the pixel's footprint. The average is taken over the transmittance (not over tau: thin rings and gaps are non-linear), with
+ *  weights of a disc's projection (a semicircle). That is what makes the shadow of the rings a smooth band with crisp edges instead of aliased streaks. */
 float ringShadow(vec3 P){
   if (uRing.z < .5) return 1.;
-  float sy = uSunT.y; if (abs(sy) < 1e-3) return 1.;
-  float t = -P.y/sy; if (t <= 0.) return 1.;
-  vec3 Q = P + uSunT*t; float rho = length(Q.xz);
-  if (rho < uRing.x || rho > uRing.y) return 1.;
-  float u = (rho - uRing.x)/(uRing.y - uRing.x);
-  float tau = textureLod(tRingA, vec2(u, .5), 1.5).a;
-  float tr = exp(-tau/abs(sy));
-  return tr + (1. - tr)*.05;
+  float sy = uSunT.y, mu0 = max(abs(sy), .02);
+  float t = abs(P.y)/mu0;
+  vec3 Q = P + uSunT*(-P.y/(abs(sy) < 1e-3 ? 1e-3 : sy));
+  float rho = length(Q.xz), fpR = fwidth(rho);
+  if (sy*P.y >= 0. || abs(sy) < 1e-3) return 1.;       // the sun ray leaves the planet without crossing the ring plane
+  float span = uRing.y - uRing.x;
+  float uc = (rho - uRing.x)/span;
+  float half_ = max(t*uRing.w/mu0, .5*fpR)/span;         // half-width of the smear in table coordinates
+  if (uc < -half_ || uc > 1. + half_) return 1.;
+  float lod = max(log2(max(2.*half_*uRingN/6., 1.)), 0.);
+  float trs = 0., ws = 0.;
+  for (int i = 0; i < 7; i++){
+    float x = float(i - 3)/3., w = sqrt(max(1. - x*x, 0.)) + .15, u = uc + x*half_;
+    float tau = (u < 0. || u > 1.) ? 0. : textureLod(tRingA, vec2(u, .5), lod).a;
+    trs += w*exp(-tau/mu0); ws += w;
+  }
+  float tr = trs/ws;
+  return tr + (1. - tr)*.012;                             // a little forward-scattered light gets through even the thickest ring
 }
 
 /** Fine cloud texture for magnified views: only where a screen pixel covers less than a dye texel; warped, ridged filaments. */
@@ -144,10 +160,12 @@ void main(){
     vec3 Td = texture2D(tTrans, lutUV(1., max(mu0, .03))).rgb*smoothstep(-.12, .03, mu0);
     vec3 Ts = Td + .3*(vec3(1.) - Td);
     float sh = ringShadow(Pt);
+    L *= sh;                                              // the haze above the deck is in the ring's shadow too (the shell is thin, so one value does)
+    if (uDebug > 4.5){ gl_FragColor = vec4(vec3(sh), 1.); return; }
     if (uDebug > .5 && uDebug < 1.5){ gl_FragColor = vec4(vec3(lam), 1.); return; }
     if (uDebug > 1.5 && uDebug < 2.5){ gl_FragColor = vec4(Ts, 1.); return; }
     if (uDebug > 2.5 && uDebug < 3.5){ gl_FragColor = vec4(display(L*uExposure), 1.); return; }
-    if (uDebug > 3.5){ gl_FragColor = vec4(vec3(mu0*.5 + .5), 1.); return; }
+    if (uDebug > 3.5 && uDebug < 4.5){ gl_FragColor = vec4(vec3(mu0*.5 + .5), 1.); return; }
     L += thr*alb*lam*Ts*sh*uSunE;
     alpha = 1.;
   }

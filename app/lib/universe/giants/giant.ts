@@ -23,6 +23,8 @@ export interface GiantOptions {
   scale?: number;
   /** keep the solver state after the bake (debug views); default false: it is released as soon as the bake is complete */
   keepSolver?: boolean;
+  /** angular radius of the sun's disc seen from the planet, in radians (default 4.8e-4: the sun's radius 696,000 km over Saturn's 9.58 AU); sets the penumbra widths */
+  sunAngularRadius?: number;
 }
 
 export class Giant {
@@ -43,6 +45,7 @@ export class Giant {
 
   constructor(renderer: THREE.WebGLRenderer, readonly params: GiantParams, readonly tier: GiantTier, private readonly opts: GiantOptions = {}) {
     const s = opts.scale ?? 1;
+    const sunAng = opts.sunAngularRadius ?? 4.8e-4;
     this.atmosphere = buildAtmosphere(renderer, params);
     this.fluid = new GasFluid(renderer, params, tier);
     const flat = 1 - params.flattening;
@@ -54,11 +57,12 @@ export class Giant {
       uFlat: { value: flat }, uExposure: { value: 0.8 }, uFade: { value: 1 }, uDetail: { value: tier.detail ? 1 : 0 },
       uTexel: { value: Math.PI / (2 * tier.dyeN) }, uMinnaert: { value: params.atmosphere.minnaert }, uWrap: { value: params.atmosphere.wrap },
       uHazeG: { value: params.atmosphere.hazeAsym }, uSunE: { value: Math.PI }, uDebug: { value: 0 },
-      uRing: { value: new THREE.Vector4(0, 0, 0, 0) }, tRingA: { value: null },
+      uRing: { value: new THREE.Vector4(0, 0, 0, sunAng) }, uRingN: { value: 1 }, tRingA: { value: null },
     };
-    this.rings = buildRings(params, tier);
+    this.rings = buildRings(params, tier, sunAng);
     if (this.rings) {
-      this.uniforms.uRing.value = new THREE.Vector4(params.rings!.innerKm / params.radiusKm, params.rings!.outerKm / params.radiusKm, 1, 0);
+      this.uniforms.uRing.value = new THREE.Vector4(params.rings!.innerKm / params.radiusKm, params.rings!.outerKm / params.radiusKm, 1, sunAng);
+      this.uniforms.uRingN.value = this.rings.table.n;
       this.uniforms.tRingA.value = this.rings.table.a;
       this.rings.uniforms.uSunE = { value: 1 };
     } else {
