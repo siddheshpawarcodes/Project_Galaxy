@@ -1,0 +1,109 @@
+/**
+ * Surface engine v1 verification page (headless). ?auto=1 is not needed: the runner reads window.__tilesReport / __tilesImages (same contract as tiles-main.ts).
+ * Per quality tier and mip setting: cache size, batched tile cost, tiles needed and steady frame at several altitudes, a shimmer metric
+ * (mean absolute difference between two frames when the camera moves a fraction of a pixel; lower is calmer), screenshots, and the adaptive budget.
+ *   &look=x,y,z  &alts=800,200  &w=1280&h=720  &tiers=low,medium,high  &only=flicker|tiers|adapt
+ */
+import * as THREE from 'three';
+import { NOISE_TERRAIN, SURFACE_TIERS, SurfaceEngine, type SurfaceTier } from '../../app/lib/universe/surface/engine';
+
+const q = new URLSearchParams(location.search);
+const W = Number(q.get('w') || 1280), H = Number(q.get('h') || 720), R = 6371;
+const canvas = document.getElementById('c') as HTMLCanvasElement; canvas.width = W; canvas.height = H;
+const out = document.getElementById('o') as HTMLElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x000004);
+const camera = new THREE.PerspectiveCamera(40, W / H, 1, 90000);
+const LOOK = new THREE.Vector3(...(q.get('look') || '-0.78,0.162,-0.604').split(',').map(Number) as [number, number, number]).normalize();
+const gl = renderer.getContext(); const px = new Uint8Array(4);
+const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+const pct = (a: number[], f: number) => { const s = [...a].sort((x, y) => x - y); return +(s[Math.min(s.length - 1, Math.floor(f * s.length))] ?? 0).toFixed(2); };
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function placeCamera(alt: number, shiftKm = 0) {
+  const up = LOOK.clone(), east = new THREE.Vector3(0, 1, 0).cross(up).normalize(), north = up.clone().cross(east).normalize();
+  const t = THREE.MathUtils.clamp((3.3 - Math.log10(alt)) / (3.3 - 2.6), 0, 1);
+  const p0 = up.clone().multiplyScalar(R);
+  camera.position.copy(p0).addScaledVector(up, alt).addScaledVector(north, -alt * 1.1 * t).addScaledVector(east, shiftKm);
+  const target = p0.clone().addScaledVector(north, alt * 1.0 * t);
+  camera.up.copy(t < 0.5 ? new THREE.Vector3(0, 1, 0) : up); camera.lookAt(target);
+  camera.near = Math.max(0.5, alt * 0.04); camera.far = 90000; camera.updateProjectionMatrix();
+}
+function make(tier: SurfaceTier, over: Record<string, number> = {}) {
+  const e = new SurfaceEngine(renderer, { source: NOISE_TERRAIN, radiusKm: R, tier, layers: 420, ...over });
+  const el = 18 * Math.PI / 180, up = LOOK.clone(), east = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+  e.setSun(up.clone().multiplyScalar(Math.sin(el)).addScaledVector(east, Math.cos(el)));
+  return e;
+}
+function fill(e: SurfaceEngine, alt: number) {
+  scene.add(e.mesh); placeCamera(alt); e.budget = 16;
+  for (let i = 0; i < 400; i++) { const s = e.update(camera, H); renderer.render(scene, camera); if (s.queued === 0) break; }
+}
+const grab = () => { const a = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
+/** Mean absolute difference over the lower 60% of the image between frames with the camera moved by `stepKm` sideways, averaged over several steps. */
+function shimmer(e: SurfaceEngine, alt: number, stepKm: number) {
+  fill(e, alt); e.debug = 2; let sum = 0, n = 0; // slope view: the gradient channel is the aliasing-prone data
+  for (let k = 0; k < 6; k++) {
+    placeCamera(alt, k * stepKm); e.update(camera, H); renderer.render(scene, camera); const a = grab();
+    placeCamera(alt, k * stepKm + stepKm); e.update(camera, H); renderer.render(scene, camera); const b = grab();
+    for (let i = Math.floor(W * H * 0.4) * 4; i < a.length; i += 4 * 3) { sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); n += 3; }
+  }
+  e.debug = 0; return +(sum / n).toFixed(3);
+}
+const jpeg = () => canvas.toDataURL('image/jpeg', 0.8);
+
+async function main() {
+  const report: Record<string, unknown> = { kind: 'surface', canvas: [W, H] }; const images: Record<string, string> = {};
+  const e0 = gl.getExtension('WEBGL_debug_renderer_info'); report.gpu = e0 ? String(gl.getParameter(e0.UNMASKED_RENDERER_WEBGL)) : 'unknown';
+  const only = q.get('only') || '';
+  const alts = (q.get('alts') || '1600,400,100').split(',').map(Number);
+
+  if (!only || only === 'flicker') {
+    out.textContent = 'shimmer…'; await sleep(50); const rows: unknown[] = [];
+    for (const alt of [400, 150]) for (const mips of [1, 4]) {
+      const e = make('high', { mips }); const stepKm = alt * 0.0006; // about 0.4 to 1 pixel of near-field motion
+      const v = shimmer(e, alt, stepKm); rows.push({ altKm: alt, mipLevels: e.mipLevels, shimmerMeanAbsDiff: v, cacheMB: +(e.cacheBytes / 1048576).toFixed(0) });
+      if (alt === 150) { e.debug = 2; e.update(camera, H); renderer.render(scene, camera); images[`mips${mips}-slope-150km`] = jpeg(); e.debug = 0; e.update(camera, H); renderer.render(scene, camera); images[`mips${mips}-150km`] = jpeg(); }
+      if (alt === 150 && mips > 1) { for (const d of [4, 5]) { e.debug = d; e.update(camera, H); renderer.render(scene, camera); images[`debug${d}-150km`] = jpeg(); } e.debug = 0; }
+      scene.remove(e.mesh); e.dispose();
+    }
+    report.shimmer = rows;
+  }
+  if (!only || only === 'tiers') {
+    const rows: unknown[] = [];
+    for (const spec of (q.get('tiers') || 'low,medium,high').split(',')) { // e.g. medium:bias=1:tile=256:layers=300
+      const [tier, ...kv] = spec.split(':') as [SurfaceTier, ...string[]]; const ov: Record<string, number> = {};
+      for (const p of kv) { const [k, v] = p.split('='); ov[({ bias: 'lodBias', tile: 'tilePx' } as Record<string, string>)[k] ?? k] = Number(v); }
+      out.textContent = `tier ${tier}…`; await sleep(50);
+      const e = make(tier, ov); const bench = [e.benchGenerate(4, 6), e.benchGenerate(48, 6), e.benchGenerate(48, 9)];
+      const per: unknown[] = [];
+      for (const alt of alts) {
+        e.clear(); fill(e, alt); const s = e.stats; const ft: number[] = [];
+        for (let i = 0; i < 24; i++) { e.update(camera, H); renderer.render(scene, camera); sync(); ft.push(0); }
+        const t: number[] = []; for (let i = 0; i < 30; i++) { const a = performance.now(); e.update(camera, H); renderer.render(scene, camera); sync(); t.push(performance.now() - a); }
+        per.push({ altKm: alt, needed: s.needed, resident: e.residentCount, frameMs: { p50: pct(t, .5), p95: pct(t, .95) }, sharpness: +e.stats.sharpness.toFixed(3) });
+        if (alt === alts[alts.length - 1] || alt === 400) { images[`${tier}-${alt}km`] = jpeg(); }
+      }
+      rows.push({ tier: spec, tilePx: e.tilePx, layers: e.layers, mipLevels: e.mipLevels, lodBias: e.lodBias, cacheMB: +(e.cacheBytes / 1048576).toFixed(0), batchedMsPerTile: { level6: bench[1].msPerTile, level9: bench[2].msPerTile }, views: per, preset: SURFACE_TIERS[tier] });
+      scene.remove(e.mesh); e.dispose();
+    }
+    report.tiers = rows;
+  }
+  if (!only || only === 'adapt') {
+    out.textContent = 'adaptive budget…'; await sleep(50);
+    const e = make('medium'); scene.add(e.mesh); e.clear(); e.budget = 1; const log: unknown[] = []; let last = performance.now(), generated = 0;
+    await new Promise<void>((done) => {
+      const t0 = last; const tick = (now: number) => {
+        const k = Math.min(1, (now - t0) / 5000), alt = 12000 * Math.pow(400 / 12000, k); placeCamera(alt);
+        const s = e.update(camera, H, now - last); renderer.render(scene, camera); generated += s.generated;
+        if (log.length < 300 && Math.floor((now - t0) / 250) > log.length) log.push({ t: +((now - t0) / 1000).toFixed(2), alt: Math.round(alt), budget: s.budget, sharp: +s.sharpness.toFixed(2), frameMs: +(now - last).toFixed(1) });
+        last = now; if (now - t0 > 5200) done(); else requestAnimationFrame(tick);
+      }; requestAnimationFrame(tick);
+    });
+    report.adaptive = { tilesGenerated: generated, finalSharpness: +e.stats.sharpness.toFixed(3), finalBudget: Math.floor(e.budget), timeline: log };
+    images['adaptive-end'] = jpeg(); scene.remove(e.mesh); e.dispose();
+  }
+  (window as unknown as Record<string, unknown>).__tilesReport = report; (window as unknown as Record<string, unknown>).__tilesImages = images; out.textContent = 'done';
+}
+setTimeout(() => { void main(); }, 400);
