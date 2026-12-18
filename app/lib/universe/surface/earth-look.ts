@@ -53,7 +53,8 @@ vec3 atmoMarch(vec3 ro, vec3 rd, float tmax, vec3 L, out vec3 T){
     sum += (phR*BETA_R*dens.x + phM*BETA_M*dens.y)*exp(-(BETA_R*(od.x + so.x) + BETA_M*1.11*(od.y + so.y)));
   }
   T = exp(-(BETA_R*od.x + BETA_M*1.11*od.y));
-  return sum*(3.14159265*KSUN);
+  vec3 s = sum*(3.14159265*KSUN); float ls = dot(s, vec3(.3, .59, .11));
+  return max(vec3(ls) + (s - ls)*1.8, 0.); // stand-in for ozone absorption and multiple scattering: the real sky and haze are bluer than single scattering gives
 }
 `;
 
@@ -67,6 +68,7 @@ float cloudDensity(vec3 d, float oct){
   vec3 w = vec3(vnoise(d*4.1 + 4.2), vnoise(d*4.1 + 9.7), vnoise(d*4.1 + 1.3)) - .5;
   vec3 q = (d + .26*w)*vec3(6.5, 11., 6.5);
   float n = fbm(q + 7.7, oct);
+  if (oct > 4.5) n += .2*(fbm(q*4.7 + 3.1, oct - 2.) - .5); // finer wisps and ragged edges where the pixels can show them
   float thr = CLOUD_BIAS - .432*cloudCover(d);
   return smoothstep(thr, thr + .30, n);
 }
@@ -123,7 +125,7 @@ vec3 shadeSurface(vec3 up, vec3 N, float h, float slope, float aux, vec3 L, vec3
   float water = 1. - sst(uSea - .004, uSea + .004, h);
   vec3 land = gBaked.rgb;
   float depth = clamp((uSea - h)/.33, 0., 1.), shelf = 1. - sst(0., .09, depth);
-  vec3 sea = mix(vec3(.004, .026, .14), vec3(.01, .09, .12), shelf*shelf);
+  vec3 sea = mix(vec3(.002, .024, .165), vec3(.01, .09, .12), shelf*shelf);
   sea = mix(sea, vec3(.02, .16, .15), shelf*shelf*shelf*.6);
   float iceLat = gBaked.a;
   vec3 base = mix(sea, vec3(.68, .72, .78), iceLat);
@@ -134,7 +136,7 @@ vec3 shadeSurface(vec3 up, vec3 N, float h, float slope, float aux, vec3 L, vec3
   vec3 Tsun = sunTransmittance(P, L);
   vec3 sky = vec3(.20, .34, .75)*.11*sst(-.30, .45, ndlg)*(.45 + .55*max(dot(N, up), 0.));
   vec3 cp = normalize(P + L*(10./max(ndlg, .12)));
-  float csh = 1. - .62*cloudDensity(cp, 5.)*sunLit;
+  float csh = 1. - .62*cloudDensity(cp, 4.4)*sunLit;
   float dif = mix(max(ndl, 0.), max(ndlg, 0.), water*(1. - isIce))*sunLit;
   vec3 col = alb*(Tsun*dif*KSUN*csh + sky);
   vec3 R = reflect(-L, up); float rv = max(dot(R, V), 0.), F = .02 + .98*pow(1. - ndv, 5.);
@@ -178,10 +180,10 @@ ${CLOUD_GLSL}
 ${finish}
 void main(){
   vec3 P = vWorld, d = normalize(P), L = normalize(uSun), ro = cameraPosition, rd = normalize(P - ro);
-  float px = length(fwidth(P)), oct = clamp(log2(700./max(px, .05)) + 1.2, 3., 10.);
+  float px = length(fwidth(P)), oct = clamp(log2(700./max(px, .05)) + 2.2, 3., 8.);
   float dens = cloudDensity(d, oct); if (dens < .01) discard;
   vec3 Lt = normalize(L - d*dot(L, d));
-  float toward = cloudDensity(normalize(d + Lt*.010), min(oct, 6.));
+  float toward = cloudDensity(normalize(d + Lt*.010), min(oct, 4.4)); // below 4.5 skips the wisp octave: shading and shadows do not need it
   float ndl = dot(d, L);
   float shade = clamp(.62 + (dens - toward)*1.6, .22, 1.);
   vec3 Tsun = sunTransmittance(P, L);
@@ -190,7 +192,7 @@ void main(){
   vec3 col = vec3(.93)*(Tsun*max(ndl, 0.)*KSUN*shade*lit + sky);
   vec3 Tv; vec3 Lin = atmoMarch(ro, rd, length(P - ro), L, Tv);
   col = col*Tv + Lin;
-  gl_FragColor = vec4(display(col), clamp(dens*1.15, 0., .97));
+  gl_FragColor = vec4(display(col), clamp(pow(dens, 1.5)*1.05, 0., .96)); // thin edges and wisps stay transparent, only the dense cores are opaque
 }`,
   });
   const clouds = new THREE.Mesh(new THREE.SphereGeometry(radiusKm + cloudKm, 192, 128), cloudMat); clouds.renderOrder = 1; clouds.frustumCulled = false;

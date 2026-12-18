@@ -227,6 +227,11 @@ Owner approved downloading two files ("yes download the two Natural Earth files"
   Mask distance is good to half a pixel but blind to islands under a pixel (99th percentile 68 km), so coast placement and sub-2 km roughening need a vector distance (not built; design in `docs/stage-2-1-earth-land.md`).
 - Open: phone timings (use 2048x1024 there; the 4096x2048 transform needs about 72 MB); lakes, ice shelves and sea ice as overlay layers (the lakes layer needs the owner's permission to download); vector `coastSignedDistanceKm`.
 
+### 2026-12-18 - Stage 2.1g: Earth ocean and cloud tuning against the NASA reference (dev only)
+
+- `earth-look.ts`: bluer in-scatter (saturation 1.8 around luminance in `atmoMarch`), deeper blue sea albedo, cloud opacity `density^1.5`, a finer wisp octave (shell only), cloud octaves capped at 8. Cover 66.8 % at bias 0.645; frames 9.0 / 19.3 / 16.8 ms (globe / 3000 km / 300 km). Details and what still differs: assessment section 4.
+- Parallel sessions started (own worktrees and branches, not merged): Saturn rings fix (`saturn-rings`) and a first procedural Mars on the surface engine (`mars-procedural`, dev page only). Owner works until 18:00 IST on 2026-12-18 and resumes Monday.
+
 ### 2026-12-18 - Stage 2.1f: bake the Earth ground into the tiles (dev only)
 
 - Engine: optional `SurfaceSource.bakeGlsl` renders a second tile array (`tAlbedo`, rgb stored as sqrt plus one value) once per texel and mip; the draw shader reads it as `gBaked`. Earth bakes land albedo (climate, snow, ice sheets) and sea-ice cover (`EARTH_BAKE_GLSL`).
