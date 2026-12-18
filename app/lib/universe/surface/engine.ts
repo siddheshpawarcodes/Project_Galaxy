@@ -24,11 +24,15 @@ export interface SurfaceSource {
   auxGlsl?: string;
   /** Kilometres of relief represented by a height of 1. */
   reliefKm: number;
-  /** Detail octaves wanted for a tile at this quadtree level. Default level + 8. */
+  /** Detail octaves wanted for a tile at this quadtree level. Default level + 2 (band-limited to the tile's texels). */
   octaves?: (level: number) => number;
   /** Extra uniforms for the generation shader (for example a data texture) and their GLSL declarations, which are placed before `elevGlsl`. */
   uniforms?: Record<string, THREE.IUniform>;
   uniformsGlsl?: string;
+  /** GLSL defining `vec3 shadeSurface(vec3 up, vec3 N, float h, float slope, float auxv, vec3 L, vec3 V, vec3 P)` (P is the position in km from the planet centre); see DEFAULT_SHADE. Draw-time uniforms `uSea` and `uR` are in scope, as are NOISE_GLSL and `sst`. */
+  shadeGlsl?: string;
+  /** Extra uniforms for the draw (shading) shader. */
+  drawUniforms?: Record<string, THREE.IUniform>;
 }
 
 export type SurfaceTier = 'low' | 'medium' | 'high';
@@ -102,26 +106,17 @@ void main(){
   gl_Position = projectionMatrix*viewMatrix*vec4(pos, 1.);
 }`;
 
-const PATCH_FRAG = /* glsl */ `precision highp float; precision highp sampler2DArray;
-uniform sampler2DArray tTiles; uniform vec3 uSun; uniform float uSea, uP, uTint;
-varying vec3 vDir; varying vec3 vTu; varying vec3 vTv; varying vec3 vTex; varying float vLevel; varying vec3 vPosW;
-float sst(float a, float b, float x){ float t = clamp((x - a)/(b - a), 0., 1.); return t*t*(3. - 2.*t); }
-void main(){
-  vec2 tuv = (vTex.xy*(uP - 1.) + .5)/uP;
-  vec4 s = texture(tTiles, vec3(tuv, vTex.z));
-  float h = s.b; vec2 g = s.rg - .5;
-  vec3 up = normalize(vDir);
-  vec3 N = normalize(up - g.x*vTu - g.y*vTv);
-  float water = 1. - sst(uSea - .004, uSea + .004, h);
-  float slope = length(g);
+/** Default surface look (noise terrain). A body replaces it with `SurfaceSource.shadeGlsl`, which defines the same function and returns linear radiance before tone mapping (a white surface facing the sun is 1.25). */
+const DEFAULT_SHADE = /* glsl */ `
+vec3 shadeSurface(vec3 up, vec3 N, float h, float slope, float auxv, vec3 L, vec3 V, vec3 P){
   float lat = abs(up.y);
+  float water = 1. - sst(uSea - .004, uSea + .004, h);
   vec3 low = mix(vec3(.13, .24, .08), vec3(.33, .29, .17), sst(.0, .18, h - uSea));
   vec3 rock = vec3(.34, .31, .28);
   vec3 alb = mix(low, rock, max(sst(.10, .32, slope), sst(.22, .42, h - uSea)));
   alb = mix(alb, vec3(.85, .87, .9), max(sst(.42, .55, h - uSea), sst(.78, .9, lat))*(1. - sst(.5, .7, slope)));
   vec3 deep = mix(vec3(.008, .035, .10), vec3(.03, .17, .27), sst(uSea - .16, uSea, h));
   alb = mix(alb, deep, water);
-  vec3 L = normalize(uSun), V = normalize(cameraPosition - vPosW);
   vec3 Nw = mix(N, up, water);
   float ndl = dot(Nw, L), ndlg = dot(up, L);
   float diff = max(ndl, 0.)*sst(-.05, .12, ndlg);
@@ -130,11 +125,28 @@ void main(){
   col += vec3(1., .95, .85)*spec;
   float ndv = max(dot(up, V), 0.);
   col += vec3(.22, .45, .95)*pow(1. - ndv, 3.5)*.45*sst(-.1, .35, ndlg);
+  return col;
+}`;
+
+const patchFrag = (src: SurfaceSource) => /* glsl */ `precision highp float; precision highp sampler2DArray;
+uniform sampler2DArray tTiles; uniform vec3 uSun; uniform float uSea, uP, uTint, uR;
+varying vec3 vDir; varying vec3 vTu; varying vec3 vTv; varying vec3 vTex; varying float vLevel; varying vec3 vPosW;
+float sst(float a, float b, float x){ float t = clamp((x - a)/(b - a), 0., 1.); return t*t*(3. - 2.*t); }
+${NOISE_GLSL}
+${src.shadeGlsl ?? DEFAULT_SHADE}
+void main(){
+  vec2 tuv = (vTex.xy*(uP - 1.) + .5)/uP;
+  vec4 s = texture(tTiles, vec3(tuv, vTex.z));
+  float h = s.b; vec2 g = s.rg - .5;
+  vec3 up = normalize(vDir);
+  vec3 N = normalize(up - g.x*vTu - g.y*vTv);
+  vec3 L = normalize(uSun), V = normalize(cameraPosition - vPosW);
+  vec3 col = shadeSurface(up, N, h, length(g), s.a, L, V, vPosW);
   if (uTint > 4.5){ vec2 dx = dFdx(tuv*uP), dy = dFdy(tuv*uP); float lod = log2(max(max(length(dx), length(dy)), 1e-4)); gl_FragColor = vec4(vec3(clamp(lod/3., 0., 1.)), 1.); return; }
   if (uTint > 3.5){ gl_FragColor = vec4(vec3(length(textureLod(tTiles, vec3(tuv, vTex.z), 2.).rg - .5)*10.), 1.); return; }
   if (uTint > 2.5){ gl_FragColor = vec4(vec3((h - uSea)*3. + .5), 1.); return; }
   if (uTint > 1.5){ gl_FragColor = vec4(vec3(length(g)*10.), 1.); return; }
-  if (uTint > .5){ vec3 tc = .5 + .5*cos(6.2831*(vLevel*.115 + vec3(0., .33, .67))); col = mix(col, tc*(.25 + diff), .55); }
+  if (uTint > .5){ vec3 tc = .5 + .5*cos(6.2831*(vLevel*.115 + vec3(0., .33, .67))); col = mix(col, tc*(.25 + max(dot(N, L), 0.)), .55); }
   gl_FragColor = vec4(pow(1. - exp(-col*1.2), vec3(1./2.2)), 1.);
 }`;
 
@@ -181,7 +193,7 @@ export class SurfaceEngine {
     this.r = renderer; this.radiusKm = o.radiusKm;
     this.tilePx = o.tilePx ?? t.tilePx; this.layers = o.layers ?? t.layers; this.lodBias = o.lodBias ?? t.lodBias; this.budget = o.budget ?? t.budget; this.maxBudget = o.maxBudget ?? t.maxBudget;
     this.mipLevels = Math.max(1, Math.min(o.mips ?? t.mips, Math.floor(Math.log2(this.tilePx)) - 2)); this.maxLevel = o.maxLevel ?? 10;
-    this.octaves = o.source.octaves ?? ((l) => l + 8);
+    this.octaves = o.source.octaves ?? ((l) => l + 2); // Nyquist: the finest noise octave of the terrain sources is about 2.5 texels at level + 2 (level + 8 aliased badly at coarse levels)
     this.cacheBytes = this.layers * this.tilePx * this.tilePx * 4 * (this.mipLevels > 1 ? 1.33 : 1);
     this.rt = new THREE.WebGLArrayRenderTarget(this.tilePx, this.tilePx, this.layers, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: this.mipLevels > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
     // WebGLArrayRenderTarget replaces its texture and ignores the filter options (three r160), so set the filters on the texture itself.
@@ -213,7 +225,7 @@ export class SurfaceEngine {
     this.iLevel = new THREE.InstancedBufferAttribute(new Float32Array(M), 1).setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('iTile', this.iTile); this.geometry.setAttribute('iSub', this.iSub); this.geometry.setAttribute('iLevel', this.iLevel);
     this.geometry.instanceCount = 0;
-    this.drawMat = new THREE.ShaderMaterial({ vertexShader: PATCH_VERT, fragmentShader: PATCH_FRAG, side: THREE.DoubleSide, uniforms: { tTiles: { value: this.rt.texture }, uSun: { value: new THREE.Vector3(0.7, 0.3, 0.6).normalize() }, uSea: { value: o.sea ?? 0.5 }, uP: { value: this.tilePx }, uTint: { value: 0 }, uR: { value: o.radiusKm }, uFaceKm: { value: FACE_UNIT * o.radiusKm } } });
+    this.drawMat = new THREE.ShaderMaterial({ vertexShader: PATCH_VERT, fragmentShader: patchFrag(o.source), side: THREE.DoubleSide, uniforms: { tTiles: { value: this.rt.texture }, uSun: { value: new THREE.Vector3(0.7, 0.3, 0.6).normalize() }, uSea: { value: o.sea ?? 0.5 }, uP: { value: this.tilePx }, uTint: { value: 0 }, uR: { value: o.radiusKm }, ...o.source.drawUniforms, uFaceKm: { value: FACE_UNIT * o.radiusKm } } });
     this.mesh = new THREE.Mesh(this.geometry, this.drawMat); this.mesh.frustumCulled = false;
 
     for (let f = 0; f < 6; f++) { this.make(f, 0, 0, 0, true); for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) this.make(f, 1, x, y, true); }
@@ -221,6 +233,8 @@ export class SurfaceEngine {
   }
 
   get residentCount() { return this.resident.size; }
+  /** The sun direction uniform (shared with the atmosphere and cloud meshes of an Earth look). */
+  get sunUniform(): THREE.IUniform { return this.drawMat.uniforms.uSun; }
   setSun(v: THREE.Vector3) { (this.drawMat.uniforms.uSun.value as THREE.Vector3).copy(v).normalize(); }
   private key(f: number, l: number, x: number, y: number) { return `${f}/${l}/${x}/${y}`; }
 

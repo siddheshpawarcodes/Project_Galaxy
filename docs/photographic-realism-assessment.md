@@ -172,6 +172,17 @@ the engine adds a real mip chain, an auxiliary channel, tier presets and a frame
   the coast is displaced by band-limited fractal noise (about 14 km at 265 km wavelength, ending at 3 pixels per wavelength), land relief is the placeholder noise terrain, sea depth a shelf and a basin. From orbit the continents,
   Mediterranean and Black Sea are recognisable and correctly placed; at 300 km Florida's coast is coherent with no tile seams. Needs 16 tiles for the whole disc and 92 to 130 at 300 to 3000 km; frame 1.9 to 5.3 ms. Not photographic yet
   (flat palette, no atmosphere, clouds or night side, no real terrain), and the coast is only as sharp as the field (about 19 km per pixel) plus roughening: below about 2 km it needs the vector distance in `docs/stage-2-1-earth-land.md`.
+- **Earth look (stages 2.1d to 2.1e, `surface/earth-look.ts`, pages `/surface?only=earth` and `?only=earthmaps`; Mac, 1280 x 720)** [measured]: the engine gained a pluggable shading function (`SurfaceSource.shadeGlsl`).
+  Ground colour comes from a climate model (temperature from latitude and altitude, moisture from latitude bands, distance from the sea and noise: Sahara and Arabian deserts, Amazon and Congo forest, interior Australia, tundra and
+  boreal belts land where they should, checked on a lighting-free map); Antarctica and a hand-fitted Greenland ellipse are ice sheets; the sea has a shelf, sea ice, Fresnel sky reflection and sun glint. One single-scattering atmosphere
+  march (Rayleigh + Mie, packed around the closest approach, planet shadow) is shared by the surface (aerial perspective), a limb shell and the clouds. The cloud layer is a shaded shell with 3D fractal density whose coverage follows the
+  circulation (wet tropics, storm tracks, clear subtropics), self-shadowed, and it casts shadows on the ground. **Cloud cover (density above 0.1, area weighted) 68 % at bias 0.64 (target about 67 %, default 0.645).**
+  Terrain detail octaves are now band-limited to the tile texels (`level + 2`; the old `level + 8` aliased), which also lowered shimmer a little: 0.383 to 0.039 at 400 km and 0.962 to 0.138 at 150 km with mips.
+  **Cost on this integrated GPU:** whole globe 8 to 12 ms, regional views 21 to 26 ms. Of the 24.7 ms at 3000 km, the cloud layer and limb shell are about 5.7 ms and the surface shader about 19 ms, almost all per-pixel noise
+  (climate, ice edge, cloud shadow, about 25 value-noise calls), not the atmosphere march (3 versus 10 half-steps moves it by 3 ms). Next step for speed and phones: bake the ground colour into the tiles so the draw shader only samples it.
+  **Not done or not good enough:** not photographic (flat-ish palette, no real terrain: relief is placeholder noise, so no mountain ranges; Florida and similar coasts read olive rather than green); no city lights (no population data), no ozone,
+  no multiple scattering, no volumetric clouds; a faint regular dotted pattern on large deserts seen from orbit, present in the shading and not in the tile data (the slope view is flat there), cause not found (suspects: the fine-variation terms in `earthGround`);
+  Greenland and Antarctica are rules, not data; phone not run.
 - Not done: displacement, camera-relative positions below about 1 km, per-body shading hooks, phone runs (pending the phone).
 
 **GPU fluid simulation for gas giants** [measured]: 1024 x 512, 20 pressure iterations per step: **13.8 ms per step on the Mac, 12.5 ms

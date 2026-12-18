@@ -227,6 +227,12 @@ Owner approved downloading two files ("yes download the two Natural Earth files"
   Mask distance is good to half a pixel but blind to islands under a pixel (99th percentile 68 km), so coast placement and sub-2 km roughening need a vector distance (not built; design in `docs/stage-2-1-earth-land.md`).
 - Open: phone timings (use 2048x1024 there; the 4096x2048 transform needs about 72 MB); lakes, ice shelves and sea ice as overlay layers (the lakes layer needs the owner's permission to download); vector `coastSignedDistanceKm`.
 
+### 2026-12-18 - Stages 2.1d to 2.1e: Earth look (dev only)
+
+- `app/lib/universe/surface/earth-look.ts`: climate-driven ground, ice, ocean, one shared single-scattering atmosphere march (surface, limb shell, clouds), a cloud layer with coverage by circulation and cloud shadows on the ground, plus a map pass for numeric checks (cloud cover 68 % at the chosen bias; target about 67 %).
+  Engine: `SurfaceSource.shadeGlsl` and `drawUniforms`, `sunUniform`; terrain octaves band-limited to the texels (`level + 2`). Views in the shared notes (`stage-2.1/earth-2.1d/`); details and the cost breakdown in the assessment, section 4.
+- Honest status: recognisably Earth from orbit (continents, deserts, forests, ice, swirling clouds, thin blue limb, terminator) but not photographic; placeholder relief; 21 to 26 ms regional frames on the Mac iGPU (bake the ground into tiles next); a faint dotted pattern on big deserts is unresolved.
+
 ### 2026-12-18 - Stage 2.2: gas giants and Saturn's rings (dev only)
 
 - New `app/lib/universe/giants/` (not imported by the site) and the `/giants` dev page (`tools/fidelity/giants-main.ts`, `run-giants.mjs`, `check-giants.mjs`); details and caveats in [stage-2-2-giants.md](stage-2-2-giants.md). Written by a background subagent, reviewed and committed by the main session.

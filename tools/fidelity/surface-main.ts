@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { NOISE_TERRAIN, SURFACE_TIERS, SurfaceEngine, type SurfaceSource, type SurfaceTier } from '../../app/lib/universe/surface/engine';
 import { createEarthSource, earthDir } from '../../app/lib/universe/surface/earth';
+import { createEarthLook, earthMapMaterial } from '../../app/lib/universe/surface/earth-look';
 
 const q = new URLSearchParams(location.search);
 const W = Number(q.get('w') || 1280), H = Number(q.get('h') || 720), R = 6371;
@@ -92,16 +93,33 @@ async function main() {
     }
     report.tiers = rows;
   }
+  if (only === 'earthmaps') { // equirectangular cloud / biome / temperature / moisture maps, cloud cover and land albedo numbers
+    const bias = q.get('bias') ? Number(q.get('bias')) : 0.645; const src = createEarthSource({ cloudBias: bias });
+    const mat = earthMapMaterial(src.uniforms!.tCoast.value as THREE.Texture, bias); const MW = 1024, MH = 512;
+    const rt = new THREE.WebGLRenderTarget(MW, MH, { type: THREE.UnsignedByteType }); const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); const ms = new THREE.Scene(); ms.add(quad);
+    const stats: Record<string, unknown> = {}; const buf = new Uint8Array(MW * MH * 4);
+    for (const [mode, name] of [[0, 'cloud'], [1, 'ground'], [2, 'temperature'], [3, 'moisture']] as const) {
+      mat.uniforms.uMode.value = mode; renderer.setRenderTarget(rt); renderer.render(ms, new THREE.Camera()); renderer.readRenderTargetPixels(rt, 0, 0, MW, MH, buf); renderer.setRenderTarget(null);
+      const c2 = document.createElement('canvas'); c2.width = MW; c2.height = MH; const cx = c2.getContext('2d')!; const id = cx.createImageData(MW, MH);
+      let wsum = 0, cov = 0, mean = 0, cov10 = 0;
+      for (let y = 0; y < MH; y++) { const w = Math.cos(((0.5 - (y + 0.5) / MH)) * Math.PI); for (let x = 0; x < MW; x++) { const i = ((MH - 1 - y) * MW + x) * 4, o = (y * MW + x) * 4; id.data[o] = buf[i]; id.data[o + 1] = buf[i + 1]; id.data[o + 2] = buf[i + 2]; id.data[o + 3] = 255; if (mode === 0) { wsum += w; mean += w * buf[i] / 255; if (buf[i] > 128) cov += w; if (buf[i] > 26) cov10 += w; } } }
+      cx.putImageData(id, 0, 0); images[`map-${name}`] = c2.toDataURL('image/jpeg', 0.85);
+      if (mode === 0) { stats.cloudCoverGT50pct = +(cov / wsum).toFixed(3); stats.cloudCoverGT10pct = +(cov10 / wsum).toFixed(3); stats.cloudMeanDensity = +(mean / wsum).toFixed(3); }
+    }
+    report.maps = stats; report.cloudBias = bias;
+  }
   if (only === 'earth') { // Earth views: ?only=earth&views=lat:lon:altKm[:sunElev],...
-    const t0 = performance.now(); const src = createEarthSource(); report.earthBuildMs = +(performance.now() - t0).toFixed(0);
+    const half = Number(q.get('half') || 6), bias = q.get('bias') ? Number(q.get('bias')) : undefined; const t0 = performance.now(); const src = createEarthSource({ halfSteps: half, cloudBias: bias }); report.earthBuildMs = +(performance.now() - t0).toFixed(0);
     const rows: unknown[] = [];
     for (const v of (q.get('views') || '20:20:25000:55,40:15:3000,28:87:1200,27:-81:300,-5:110:300').split(',')) {
       const [lat, lon, alt, se] = v.split(':').map(Number); out.textContent = `earth ${v}…`; await sleep(50);
       earthDir(lat, lon, LOOK); sunElevDeg = se || 25; const e = make((q.get('tier') as SurfaceTier) || 'high', {}, src);
+      const look = q.get('nolook') ? null : createEarthLook(R, e.sunUniform, { halfSteps: half, cloudBias: bias }); if (look) scene.add(look.clouds, look.atmosphere);
+      e.debug = Number(q.get('dbg') || 0);
       const g0 = performance.now(); fill(e, alt); const fillMs = performance.now() - g0;
       const t: number[] = []; for (let i = 0; i < 12; i++) { const a = performance.now(); e.update(camera, H); renderer.render(scene, camera); sync(); t.push(performance.now() - a); }
       rows.push({ view: v, needed: e.stats.needed, resident: e.residentCount, fillMs: +fillMs.toFixed(0), frameMs: pct(t, .5), sharp: +e.stats.sharpness.toFixed(3) });
-      images[`earth-${lat}_${lon}_${alt}km`] = jpeg(); scene.remove(e.mesh); e.dispose();
+      images[`earth-${lat}_${lon}_${alt}km`] = jpeg(); scene.remove(e.mesh); e.dispose(); if (look) { scene.remove(look.clouds, look.atmosphere); look.dispose(); }
     }
     report.earth = rows;
   }
