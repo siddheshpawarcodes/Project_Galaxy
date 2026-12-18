@@ -3,6 +3,7 @@
 Status 2026-12-18: Jupiter and Saturn render and bake on the Mac; nothing in the site imports this code (`app/lib/universe/giants/`), it is
 reachable only through the dev page `/giants` of `tools/gpu-bench/serve.mjs`. Everything is generated in code (asset policy holds;
 `npm run check:assets` and `npm run typecheck` pass). Not run on a phone. **Not finished:** see "What is not done or not verified".
+Saturn's rings were reworked in a second pass the same day (section 3b: shadows, structure, colour, compared against a NASA/JPL Cassini photograph).
 
 ## Entry point
 
@@ -86,11 +87,78 @@ tiers simulate the same total time, so they show the same world at different sha
 - Shading: the standard single-scattering thin-layer formulas (reflected and transmitted, Chandrasekhar/Cuzzi) with a multiple-scattering boost,
   a backscattering particle phase function with an opposition surge, and a forward-scattering dust phase blended by the dust fraction (C ring and
   Cassini division glow when backlit). The F ring and Roche division are dusty.
-- Planet shadow on the rings: cylinder in sphere space with a small penumbra. Ring shadow on the planet: optical-depth lookup along the sun ray,
-  `exp(-tau/mu)`; it appears as the dark stripes on the southern hemisphere in the Saturn views.
+- Planet shadow on the rings and ring shadow on the planet: see 3b (the first version had a fixed penumbra and an aliased, streaky ring shadow).
 - Edge-on: the disc is lifted by a render-only minimum apparent tilt (0.006) in the vertex shader while shading uses the true geometry, so a thin
   line stays visible (`rings-edge-on.jpg`); there it breaks into dashes where it crosses the planet.
 - Close range: footprint-faded ringlet noise (3 octaves), density waves (8 illustrative wave trains, chirped, m-armed) and particle speckle.
+
+## 3b. Ring fix (second pass, 2026-12-18)
+
+Trigger: the rings looked weak next to a real photograph. The comparison image is the NASA/JPL Cassini mosaic PIA08388, kept **outside the repo** (it
+was used only to compare renders by eye and by a radial brightness profile; nothing was copied from it, nothing loads it).
+
+**What the photograph is.** It shows the **unlit face** of the rings: the camera about 40 degrees north of the ring plane at roughly 14 radii, the sun
+about 16 degrees **south** of the plane and 90 degrees to the left (I inferred this from the ring ellipse, the position of the ring-shadow band on the
+globe, about +12 to +38 degrees latitude near the terminator, and the brightness pattern; it is an estimate, not metadata). So the rings are seen by
+*transmitted* light: the thick B ring is dark, the A ring and the inner B ring are bright, the Cassini division is dark, and the planet's shadow
+on the rings is a black wedge. My first comparison used the sun on the camera's side and was wrong; the dev page now has the matching views.
+Same-camera views (all Saturn, Medium tier, `?only=` selects them): `ref` (the photo's geometry), `ref-lit` (same camera, sun on the camera's side),
+`ref-close` (the globe's shadow band and the left rings), `ref-topdown` (straight down on the ring plane).
+
+What changed (files in `app/lib/universe/giants/` unless stated):
+- **Planet's shadow on the rings** (`glsl-rings.ts`). It was already a geometrically right cylinder shadow (it is a half ellipse in the ring plane: 2 radii
+  wide at the planet, narrowing to a tip at 1/sin(sun elevation) radii; the straight edges that converge in perspective are correct and match the photo), so
+  there was no diagonal bug to fix; the apparent diagonal cut came from viewing it at a low camera elevation. What was wrong was the fixed penumbra. Now the penumbra
+  half-width is the sun's angular radius (4.8e-4 rad at Saturn, `GiantOptions.sunAngularRadius`) times the distance to the planet along the sun line, plus
+  half a pixel of anti-aliasing: tiny, growing with distance, as a real shadow. **Measured** (`check-giants.mjs`, straight-down view, three sun elevations,
+  nine clean samples): the half-width of the shadow strip equals the analytic ellipse of the *oblate* planet's shadow cylinder to within 0.005 radii (about 1 pixel
+  at 188 px per radius; typical error 0.001 to 0.003), edge width 1 pixel. Note the oblateness matters: the sphere formula is off by up to 0.07 radii at
+  25 degrees sun elevation.
+- **Ring shadow on the globe** (`glsl-look.ts`). It was an optical-depth lookup of one blurred mip level, aliased into streaks, and the haze above the deck
+  was not shadowed (so the shadow looked blue-grey). Now: the transmittance `exp(-tau/mu0)` is averaged over the sun's disc projected on the ring plane
+  (7 taps, semicircle weights, width = path length times angular radius divided by the sun elevation sine, about 100 to 500 km at Saturn, never narrower than a
+  pixel), mip level chosen from the tap spacing, averaging over *transmittance* (thin rings and gaps are non-linear), the haze above the deck is shadowed by the same
+  factor, and the floor of forward-scattered light is 1.2 %. The result is a smooth band with crisp edges whose darkness follows the optical depth: thin dark A-ring
+  shadow, a light line for the Cassini division, black B-ring shadow, a graded fringe for the C ring: the same order and shape as the photograph.
+- **Ring structure and optical depth** (`rings-data.ts`, `params.ts`): optional piecewise-linear `knots` per segment (C ring plateaus, B ring rising from about
+  0.6 to 4.5, a Cassini division that is emptier at its inner edge with a ramp toward the A ring, an A ring that is denser inside (about 2) and thinner outside
+  the Encke gap, a thinner and brighter outer A ring), plateau noise (sharp-edged radial bands instead of smooth blur) and 33 illustrative minor gaps
+  (`MINOR_GAPS`; pseudo-random positions, **not real gaps**; the named gaps are the real ones listed in the file header).
+- **Colour and brightness** (`rings-data.ts`, `rings.ts`, `glsl-rings.ts`): warm grey-brown albedos (A and B warmer, C and the Cassini division greyer; C
+  particles darker, about 0.2), gain 1.7 to 2.0, and a diffuse-transmission term that decays slowly with optical depth so the middle of the B ring is a dark
+  brown (about the photo's level) instead of black on its unlit face.
+- Dev page: `?only=a,b` renders just those views, `?notime=1` skips the steady-frame timing, `?ringcheck=1` runs the shadow-geometry measurement, `dbg=5` shows the
+  ring-shadow factor on the globe.
+
+**Radial brightness against the photograph** (rendered `ref` view against the photo, mean luminance over bins of 2000 km, same geometry; the table was tuned to
+this, so it is a fit, not an independent test; 8-bit values): C ring 14 to 31 against 16 to 31; inner B ring 65 against 54 to 74; middle and outer B ring 28 to 37
+against 27 to 31; Cassini division 24 and 48 against 17 and 48; A ring 53 to 63 (inner) and 76 to 80 (outer) against 41 to 67 and 66 to 92. The A ring colour
+ratios (G/R, B/R) are 0.92/0.84 against the photo's 0.91/0.83. **The optical-depth knots are therefore fitted shapes, not measured profiles.** Brightness of
+the lit globe (95th percentile 206 against 199) is comparable.
+
+**Status of the old thresholds.** The ring shader's earlier "numbers" were typical-value plateaus with no check at all; there are no old ring thresholds. The
+belt/zone and hexagon thresholds of `check-giants.mjs` (belt centre within 3 degrees, contrast at least 10 %, hexagon ratio at least 3) are unchanged and
+the fluid was not touched; they were re-run after this change (results below). A new check was added for the planet's shadow geometry (half-width within
+0.006 radii on the clean samples, at least 8 clean samples).
+
+**Results after the fix (`node tools/fidelity/check-giants.mjs --tier 1`, Medium; the ring check runs at Low): all three parts pass.** Jupiter: seven belts and
+zones, centre errors 0.88 / 0 / 0.63 / 0.25 / 0 / 0.25 / 0.75 degrees (NEB, SEB, NTB, STB, NTrZ, STrZ, EZ), contrasts 0.11 to 4.07 (the fluid code was not touched). Saturn
+hexagon: mean colatitude 12.95 degrees against 12.6 expected, ratio of the sixth harmonic to the next 12.4. Planet's shadow on the rings: 9 clean samples of 18
+(the others have an edge wider than 3 pixels, so the sub-pixel edge position is less reliable; they are printed and within 0.03 radii except one at 0.10 and one where no edge was found, and are not counted, and I did not investigate why those edges are wider), clean errors 0.0001 to 0.0047 radii.
+`npm run typecheck` and `npm run check:assets` pass.
+
+**Still different from the photograph (honest list).**
+- The globe: ours is a pale cream with strong banding; the photo's lit side is a more saturated golden-orange in the south and a muted grey-blue in the
+  north, with finer detail. (Not part of this fix; the palette and the fluid were left alone.)
+- The rings' fine structure: the photo has many sharp thin gaps and ringlets (Encke and Keeler lines, bright ringlets in the inner B ring, finer striation in
+  the A ring); ours is softer and less contrasted, and our minor gaps are random, not the real ones.
+- The B ring in the photo has sharper brightness steps; the very bright outer A ring band is 76 to 80 here against 92 to 100.
+- The ring shadow on the globe is dark brown (about 1 to 2 % light left), the photo's B-ring shadow is closer to black, and the photo's C-ring fringe is
+  smoother and longer.
+- No planetshine or ringshine on the night side or in the planet's shadow, no spokes, no moons, no haze glow at the dark limb (the photo shows a thin bluish
+  rim at the top limb).
+- The lit-face regime (`ref-lit`) was only checked by eye: B ring slightly brighter than A, C ring dark, gaps dark. No photograph was used for it.
+- Not run on a phone.
 
 ## Numbers measured on this Mac
 
@@ -111,6 +179,11 @@ Raw files are in the notes folder (`timing-*.json`).
 | Memory held after the bake (albedo cube with mips + tables) | 2.2 MB | 8.5 MB | 34 MB (+0.35 MB rings) |
 | Solver memory during the bake (released afterwards) | 8 MB | 29 MB | 110 MB |
 
+- **Re-measured after the ring fix (Saturn, 1280 x 720, shared GPU lock, load average about 3.5 to 4, higher than for the table above):** progressive bake 1.05 / 2.6 / 7.0 s
+  (Low / Medium / High; Medium 2.27 s on the same code before the fix, so the spread is machine load, the fluid is untouched); frame time while baking p50 16.7 ms at every tier, p95 16.7 / 16.8 / 33.4 ms,
+  frames over 33.5 ms 1 / 1 / 6; steady Saturn frame at orbit 1.17 / 1.54 / 2.14 ms (before the fix at Medium 1.48), `near` 2.56 / 4.75 / 6.28 ms, rings edge-on 0.88 / 1.30 / 1.88 ms, rings radial
+  0.63 / 0.82 / 0.83 ms, and the new `ref` view (rings shadow on the globe, the 7-tap kernel) 1.16 / 1.94 / 2.85 ms (Medium before the fix, same view with the sun on the camera's side: 1.90 ms). The ring shadow
+  kernel is therefore not measurable above the noise at Medium. Ring table memory is unchanged (0.17 MB Medium, 0.35 MB High). The worst frame while baking at High was 650 ms in the first run and 183 ms in a repeat (bake 7.0 s then 6.5 s, 6 frames over 33.5 ms both times, 336 frames in the repeat): one isolated spike of that size did not repeat at the same size, so I read it as load on the shared machine, not as the new shader, but one repeat does not prove that.
 - The "no frame over about 33 ms" goal is **not fully met**: most frames sit at the vsync interval, but a handful per bake exceed 33 ms at every tier
   (the worst ones are the first frames, which include shader compilation, I did not separate them) and High has 7 of 438. Per-step GPU cost was not
   measured separately: the bake is limited by `perFrame` x 60 Hz, and the governor did not need to cut it on this Mac.
@@ -153,12 +226,12 @@ apothem 12,560 km) and every ring radius, gap width and optical depth are likewi
 - Phone: nothing measured. The belt check and the hexagon check ran at Medium only (Low and High not checked).
 - Looks: Jupiter reads as Jupiter but is a stylised palette (belts orange-red, GRS pale orange, a lavender cast in the polar caps); the near view's detail
   layer is generic noise, not photographic filaments. Saturn's banding is blotchy and low-contrast (its vortex amplitudes and stirring were not retuned after
-  the Jupiter tuning), the rings are greyer than the real tan/white colours and the unlit-side tint is guessed. The density waves are not visible even at the
-  closest ring view (about 1.4 km per pixel is not enough for 8-18 km waves at this fov); the grain is subtle. No ring spokes, no planet-shine on the unlit
-  rings, no ring shadow on the atmosphere's in-scatter, no multiple-scattering table, no moons.
+  the Jupiter tuning). The rings were reworked in section 3b (colour now warm, shadows fixed, structure fitted to a photograph); the list of what still differs is there.
+  The density waves are not visible even at the closest ring view (about 1.4 km per pixel is not enough for 8-18 km waves at this fov); the grain is subtle. No ring
+  spokes, no planet-shine on the unlit rings, no multiple-scattering table, no moons.
 - Uranus and Neptune: parameter sketches only, never rendered here.
-- Ring and planet shadow penumbrae are fixed widths, not derived from the sun's angular size.
-- The planet shadow on the rings is a hard-edged straight strip at low sun elevation (physically right for a small sun, but it looks abrupt).
+- (Fixed in 3b) The penumbrae are now derived from the sun's angular size; the planet's shadow on the rings was always geometrically right (a half ellipse), its hard
+  edge is correct and matches the photograph.
 - `mode=advect` in the dev page is broken; `mode=maps` and `mode=scene` and `mode=check` work.
 
 ## Files

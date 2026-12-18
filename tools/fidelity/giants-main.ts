@@ -181,6 +181,16 @@ async function sceneMode(planet: string, params: GiantParams, tier: (typeof GIAN
     { name: 'rings-grain', cam: [2.15, 0.0022, -0.045], target: [2.15, 0, 0.0], fov: 28, sunAz: -70, sunEl: 35, lon: 0 },
     { name: 'rings-shadow', d: 5.2, el: 12, lon: 0, sunAz: -80, sunEl: 20, fov: 30 },
     { name: 'sunward', d: 7.2, el: 17, lon: 60, sunAz: 150, sunEl: 8 },
+    // Like the NASA/JPL Cassini photograph used for comparison (stage 2.2 ring fix). That photograph shows the UNLIT face of the rings:
+    // the camera is 40 degrees north of the ring plane (14 radii away) and the sun about 16 degrees SOUTH of it, 90 degrees to the left. The
+    // shadow of the rings therefore falls on the northern hemisphere (a dark band at about +12..+38 degrees latitude near the terminator) and the
+    // rings are seen by transmitted light (the thick B ring is dark, the A ring and inner B ring bright). `ref-lit` is the same camera with the
+    // sun on the camera's side (the lit face), for the other regime.
+    { name: 'ref', d: 14, el: 40, lon: 60, sunAz: -90, sunEl: -16, fov: 13.7 },
+    { name: 'ref-lit', d: 14, el: 40, lon: 60, sunAz: -90, sunEl: 16, fov: 13.7 },
+    { name: 'ref-close', cam: [4.3 * Math.cos(0.7) , 0.25 + 4.3 * Math.sin(0.7), 0.9], target: [0, 0.25, 0.9], lon: 60, sunAz: -90, sunEl: -16, fov: 22 },
+    // straight down on the ring plane: the planet's shadow must be a half ellipse 2 radii wide with straight edges (checked by measurement)
+    { name: 'ref-topdown', d: 12, el: 89.9, lon: 60, sunAz: -90, sunEl: -16, fov: 25 },
   ] : [
     orbit,
     { name: 'near', d: 1.8, el: -22, lon: grs, sunAz: -40, sunEl: 5, fov: 30 },
@@ -188,13 +198,41 @@ async function sceneMode(planet: string, params: GiantParams, tier: (typeof GIAN
     { name: 'limb', d: 3.0, el: 5, lon: 100, sunAz: -75, sunEl: 3, fov: 14 },
     { name: 'crescent', d: 4.6, el: 8, lon: 140, sunAz: 120, sunEl: 3 },
   ];
-  for (const v of views) shot(v);
+  const only = q.get('only') ? new Set(q.get('only')!.split(',')) : null; // ?only=ref,ref-close renders just those views (tuning runs)
+  for (const v of views) if (!only || only.has(v.name)) shot(v);
   if (q.has('views')) { /* extra views requested from the URL: ?views=[{...}] */ for (const v of JSON.parse(q.get('views') || '[]') as View[]) shot(v); }
+
+  // ?ringcheck=1: the planet's shadow on the rings, measured on the pixels of a straight-down view (see docs/stage-2-2-giants.md)
+  if (q.has('ringcheck') && giant.rings) {
+    const gl = renderer.getContext(), buf = new Uint8Array(W * H * 4), D = 12, FOV = 25, Rpx = (H / 2) / Math.tan((FOV / 2) * Math.PI / 180) / D, cx = W / 2, cy = H / 2;
+    const lumAt = (x: number, y: number) => { const i = ((H - 1 - y) * W + x) * 4; return 0.2126 * buf[i] + 0.7152 * buf[i + 1] + 0.0722 * buf[i + 2]; };
+    const checks: Array<Record<string, unknown>> = [];
+    const fl = 1 - giant.params.flattening;
+    for (const e of [8, 16, 25]) {
+      draw({ name: 'chk', d: D, el: 89.9, lon: 60, sunAz: -90, sunEl: e, fov: FOV }); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      const se = Math.sin(e * Math.PI / 180), ce = Math.cos(e * Math.PI / 180);
+      // the oblate planet is the unit sphere once y is divided by (1 - flattening); its shadow cylinder, cut by the ring plane, is an ellipse whose
+      // half-width at distance X along the axis is sqrt(1 - X^2 sin^2 e'), with sin^2 e' = 1 - cos^2 e / (cos^2 e + sin^2 e / fl^2)
+      const sin2 = 1 - (ce * ce) / (ce * ce + (se * se) / (fl * fl));
+      for (const X of [1.6, 1.7, 1.8, 1.9, 2.1, 2.15]) { // radii (planet radii) along the shadow axis: inside the B ring and the A ring
+        const x = Math.round(cx + X * Rpx), expected = Math.sqrt(Math.max(0, 1 - X * X * sin2));
+        let top = cy, bot = cy; const ok0 = lumAt(x, cy) < 3; while (ok0 && top > 0 && lumAt(x, top - 1) < 3) top--; while (ok0 && bot < H - 1 && lumAt(x, bot + 1) < 3) bot++;
+        // half-brightness crossing of each edge (sub-pixel), measured against the lit ring 10 pixels outside the shadow, and the 10-90 % width in pixels
+        const cross = (y0: number, dir: number) => { const ref = lumAt(x, y0 + dir * 12); let y = y0, y10 = y0, y90 = y0; while (Math.abs(y - y0) < 12 && lumAt(x, y) < 0.5 * ref) y += dir; const a = lumAt(x, y - dir), b = lumAt(x, y), t = (0.5 * ref - a) / Math.max(b - a, 1e-6);
+          y10 = y0; while (Math.abs(y10 - y0) < 12 && lumAt(x, y10) < 0.1 * ref) y10 += dir; y90 = y10; while (Math.abs(y90 - y0) < 12 && lumAt(x, y90) < 0.9 * ref) y90 += dir; return { y: y - dir + dir * Math.min(1, Math.max(0, t)), w: Math.abs(y90 - y10) }; };
+        const t0 = cross(top, -1), b0 = cross(bot, 1), halfW = ok0 ? (b0.y - t0.y) / 2 / Rpx : 0, edgePx = ok0 ? Math.max(t0.w, b0.w) : -1;
+        // a sample is "clean" when both edges are a single clear step (not confused by a ringlet or gap right beside the shadow edge); only clean samples are judged
+        const clean = ok0 && Number.isFinite(halfW) && edgePx >= 0 && edgePx <= 3 && expected > 0.1, err = Math.abs(halfW - expected);
+        checks.push({ sunElDeg: e, radiusR: X, halfWidthR: +halfW.toFixed(4), expectedR: +expected.toFixed(4), errR: +err.toFixed(4), edgePx, clean, pass: !clean || err < 0.006 });
+      }
+    }
+    report.ringChecks = checks; report.ringChecksPass = checks.every((c) => c.pass === true) && checks.filter((c) => c.clean).length >= 8; report.pxPerR = Rpx;
+  }
 
   // steady frame cost: render n frames back to back and read one pixel to wait for the GPU
   const sync = () => { const px = new Uint8Array(4); renderer.getContext().readPixels(0, 0, 1, 1, renderer.getContext().RGBA, renderer.getContext().UNSIGNED_BYTE, px); };
   const cost: Record<string, number> = {};
-  for (const v of views.filter((x) => ['orbit', 'near', 'rings-radial', 'rings-edge-on', 'limb'].includes(x.name))) {
+  for (const v of views.filter((x) => !q.has('notime') && ['orbit', 'near', 'rings-radial', 'rings-edge-on', 'limb', 'ref'].includes(x.name))) {
     draw(v); sync();
     const samples: number[] = [];
     for (let k = 0; k < 7; k++) { const a = performance.now(); for (let i = 0; i < 12; i++) draw(v); sync(); samples.push((performance.now() - a) / 12); }

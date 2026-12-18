@@ -11,7 +11,7 @@ export interface RingBundle {
   dispose(): void;
 }
 
-export function buildRings(p: GiantParams, tier: GiantTier): RingBundle | null {
+export function buildRings(p: GiantParams, tier: GiantTier, sunAngularRadius: number): RingBundle | null {
   const spec = p.rings;
   if (!spec) return null;
   const table = buildRingTable(spec, tier.ringFine ? 8192 : 4096);
@@ -22,7 +22,7 @@ export function buildRings(p: GiantParams, tier: GiantTier): RingBundle | null {
     tRingA: { value: table.a }, tRingB: { value: table.b },
     uCamT: { value: new THREE.Vector3(0, 0, 10) }, uSunT: { value: new THREE.Vector3(1, 0, 0) },
     uRingKm: { value: new THREE.Vector4(spec.innerKm, spec.outerKm, p.radiusKm, 1 - p.flattening) },
-    uExposure: { value: 0.8 }, uFade: { value: 1 }, uGain: { value: 1.7 }, uFine: { value: tier.ringFine ? 1 : 0.6 },
+    uExposure: { value: 0.8 }, uFade: { value: 1 }, uGain: { value: 2.0 }, uFine: { value: tier.ringFine ? 1 : 0.6 }, uSunAng: { value: sunAngularRadius },
     uWaveA: { value: WA }, uWaveB: { value: WB }, uMinTilt: { value: 0.006 },
   };
   const geo = new THREE.RingGeometry(spec.innerKm / p.radiusKm * 0.996, spec.outerKm / p.radiusKm * 1.004, 256, 1);
