@@ -199,6 +199,42 @@ Owner approved the assessment, the gates and the open validation items ("everyth
 - Commit identity changed by the owner's instruction: from now on every commit is authored only as `siddheshpawarcodes` (GitHub noreply address, no co-author line); AGENTS.md rule 10 updated. Earlier commits keep the old generic identity.
 - Not done: phone runs (phone not connected), mips, displacement, tiles beside the live Journey.
 
+### 2026-12-18 - Natural Earth data fetched for stage 2.1 (files are not in the repo)
+
+Owner approved downloading two files ("yes download the two Natural Earth files"). Source: `https://naciscdn.org/naturalearth/10m/physical/`, kept in a scratch folder outside the repo
+(raw shapefiles must never go under `public/` or `app/`; only a compact numeric table generated from them may).
+
+| File | Bytes | SHA-256 | Version tag | Content |
+|---|---|---|---|---|
+| `ne_10m_coastline.zip` | 3,069,451 | `bfa04cdb...5484017` (full: `bfa04cdbcbef07ef90dfca1dabb48062eca29900a113df0f389303e255484017`) | 5.0.0-pre9 | 4,133 polylines, 410,957 points, lat -85.2 to 83.6 (no Antarctic mainland) |
+| `ne_10m_land.zip` | 3,269,070 | `e547d749445eaa0964aba76738090ec88f5e63c4585122170f98c67a7ea922dc` | 5.1.1 | 11 polygon records, 6,838 rings, 446,175 points, lat -90 to 83.6 (includes Antarctica) |
+
+- Licence: Natural Earth's terms of use (checked 2026-12-18 on naturalearthdata.com) say all its vector and raster data is public domain. The licence text is not inside the zips.
+- Compact size (`tools/fidelity/shp-stats.mjs`: Douglas-Peucker, quantised deltas, varint estimate): land at 2.2 km tolerance about 200 KB, at 1.1 km about 312 KB, at 5.6 km about 113 KB;
+  coastline alone is 176 / 281 / 95 KB. The land polygons already contain the coast, so one dataset is enough for a land mask; the coastline file is only needed if stroked coast lines are wanted.
+- Nothing is converted or used yet. At 1:10 million the data is good to about 1 to 2 km, so sub-2 km coast detail has to be procedural.
+
+### 2026-12-18 - Stage 2.1b: Earth land table
+
+- Natural Earth `ne_10m_land` 5.1.1 converted to a compact numeric table: `tools/data/build-earth-land.mjs` (Douglas-Peucker with latitude-corrected tolerance, seam and pole corners pinned,
+  quantised to 1/400 degree, zigzag varints, base64) writes `app/lib/universe/data/earth-land.ts` (240.4 KB file, 182,067 table bytes, 3,797 rings, 75,540 points, 177 KB gzip).
+  Tolerance **0.02 degree (2.22 km)**: the only requested value inside the 250 KB budget (0.01 degree is 369 KB; a one-line regeneration with `--tol 0.01` if the owner wants it); mean shift from the source 514 m, land area -0.04 %.
+- `app/lib/universe/data/earth-land-decode.ts` (pure, import-free): `decodeLand` 4 ms, `rasteriseLand` 13 ms at 4096x2048, `landAt` exact with a grid index (0.08 microseconds per query, build 17 ms),
+  `coastDistanceKm` (signed, circular, great-circle refined; 600 to 700 ms at 4096x2048, 179 ms at 2048x1024). Nothing imports it yet.
+- `npm run check:earth` (111 checks): land fraction 28.76 %, 75 reference points, mask equals `landAt` on every pixel, antimeridian and pole, coast distance against brute force.
+- Dataset facts: the Caspian is the one hole (water); lakes and the Aral Sea are land; **Antarctic ice shelves are water** (so 28.8 % sits below the usual 29.2 %; the ice shelves are the likely main reason, area not verified);
+  the seam cuts Fiji, Wrangel and Chukotka into halves (one island half only 1.7 km wide collapses).
+  Mask distance is good to half a pixel but blind to islands under a pixel (99th percentile 68 km), so coast placement and sub-2 km roughening need a vector distance (not built; design in `docs/stage-2-1-earth-land.md`).
+- Open: phone timings (use 2048x1024 there; the 4096x2048 transform needs about 72 MB); lakes, ice shelves and sea ice as overlay layers (the lakes layer needs the owner's permission to download); vector `coastSignedDistanceKm`.
+
+### 2026-12-18 - Stage 2.1 started: surface engine v1
+
+- Owner approved the roadmap ("Start 2.1"). Side sessions could not start (the repository has to be trusted in Claude Desktop first; three attempts left failed rows), so the two independent tracks run as background subagents in this checkout
+  with disjoint files: Earth land table (`tools/data/*`, `app/lib/universe/data/*`) and gas giants (`app/lib/universe/giants/*`); the main session does the surface engine and commits for them.
+- **Surface engine v1** `app/lib/universe/surface/engine.ts` + `/surface` test page (`tools/fidelity/surface-main.ts`): pluggable height source, mips by band-limited re-evaluation (shimmer 14 to 17x lower), aux channel, tier presets, frame-time-driven budget.
+  Found that `WebGLArrayRenderTarget` ignores filter options (spike was sampled nearest). Details in the assessment, section 4.
+- Commit identity: `siddheshpawarcodes` only (AGENTS.md rule 10).
+
 ## Lessons learned (short)
 
 - Profile before optimising: the planet shader, not the geometry, was the bottleneck.

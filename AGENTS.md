@@ -30,6 +30,7 @@ npm run typecheck    # tsc --noEmit  (run before every commit)
 npm run build        # normal build (server action for the contact form); runs the asset guard first
 npm run check:assets    # asset-policy guard (rule 11); also runs automatically before every build
 npm run check:universe  # cross-checks the universe data (Kepler's third law etc.)
+npm run check:earth     # Earth land table: decoder, mask, coast distance, reference points (stage 2.1b)
 STATIC_EXPORT=true NEXT_PUBLIC_BASE_PATH=/Project_Galaxy npm run build   # what GitHub Pages runs → ./out
 ```
 
@@ -63,6 +64,7 @@ See the tree in [README.md](README.md). The short version:
 | 3D scene | `app/lib/scene/*` (see architecture doc) |
 | Explore (optional planetary universe, behind `?explore`; Phase 2 stage 2.0 spikes only): engine, data, GLSL, plan, results | `app/lib/universe/*`, `app/ui/explore/*`, [docs/universe-plan.md](docs/universe-plan.md), [docs/explore-phase1.md](docs/explore-phase1.md), [docs/phase0-results.md](docs/phase0-results.md) |
 | Procedural-fidelity prototype, F4 relief test, feasibility benches and the tiled-surface spike (dev pages only, not deployed; target is photographic realism) | `app/lib/universe/proto/*`, `tools/fidelity/*`, [docs/procedural-prototype.md](docs/procedural-prototype.md), [docs/photographic-realism-assessment.md](docs/photographic-realism-assessment.md) |
+| Surface engine v1 (tiled planet surface, tiers, mips; test page `/surface`), Earth land table from Natural Earth (numbers only; the source files are not in the repo) | `app/lib/universe/surface/*`, `app/lib/universe/data/*`, `tools/data/*`, `tools/fidelity/surface-main.ts`, `scripts/check-earth-land.mjs`, [docs/stage-2-1-earth-land.md](docs/stage-2-1-earth-land.md) |
 | Journey safety net (screenshots + DOM snapshot) | `tools/parity/*`, [docs/parity.md](docs/parity.md) |
 
 ## Rules that took pain to learn — do not break
