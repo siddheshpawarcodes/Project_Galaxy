@@ -1,30 +1,35 @@
 # Stage 2.3: procedural Mars on the surface engine (first cut, dev page only)
 
-Status 2026-12-18: **unfinished and partly broken.** `app/lib/universe/surface/mars.ts` exports `createMarsSource()` and `createMarsLook()`; the dev page
+Status 2026-12-18: **first cut, rough but working** (relief, craters, Valles, caps and haze render; see the gaps below). `app/lib/universe/surface/mars.ts` exports `createMarsSource()` and `createMarsLook()`; the dev page
 `/surface?only=mars` renders it headless (`tools/fidelity/surface-main.ts`, one self-contained `only === 'mars'` block). Nothing in the site imports it, the
 Mars photograph and its allow-list entries are untouched. `npm run typecheck` and `npm run check:assets` pass. Not run on a phone.
 
 ## What works (seen in the renders)
 
+- Relief: craters from basin size down to the texel (power law, denser in the south, rims, flat floors and central peaks for large ones), the Valles trench, polar cap troughs, basins and volcano cones, as shaded height from the baked gradient.
+
 - Colour: bright rust dust, ochre, dark albedo regions placed from numbers (Syrtis, Acidalia, Sinus Meridiani, Sirenum, ...), a dark band round the north pole,
   Valles Marineris as a dark interior mask, white-pink polar caps. Baked once per texel (`bakeGlsl`, 24.7 ms vs 11.6 ms per level-9 tile without the bake).
 - Lighting: Lommel-Seeliger-like diffuse, cheap dust haze on the surface (airmass through an exponential atmosphere), thin pale-butterscotch limb shell
   (`createMarsLook`, additive, rays that miss the planet only). The limb haze and the globe colour are plausible.
-- Cost on the Mac (Intel Iris Plus, integrated, headless): steady frame 2.2 to 10 ms in the six views; tile 10.8 ms (level 6) and 24.7 ms (level 9) with bake, 11.6 ms
-  without (`?tilebench=1`, 48 tiles batched, tier high). Heavy compared with Earth because of the crater loop (up to 14 octaves x 8 cells x 5 height evaluations per texel).
+- Cost on the Mac (Intel Iris Plus, integrated, headless): steady frame 2.6 to 4.6 ms in the six default views; tile 10.2 ms (level 6) and 19.3 ms (level 9) with bake, 11.4 ms
+  without (`?tilebench=1`, 48 tiles batched, tier high; another session was using the GPU). Heavy compared with Earth because of the crater loop (up to 14 octaves x 8 cells x 5 height evaluations per texel).
 
-## What is broken or missing (be sceptical of everything below "works")
+## What is missing or different (only looked at, never measured against data)
 
-- **Relief does not show.** The height debug view (`dbg=3`) is black at every Mars view, even with the height function forced to a constant (`?mdbg=0`), and the slope view (`dbg=2`) is solid white
-  with the full function. The same debug views are normal for Earth and for the engine's `NOISE_TERRAIN` pushed through the same `only=mars` code path (`&noise=1`, checked), and the browser console is empty
-  (no shader errors), so the engine and the page are fine and the cause is in `mars.ts`. Not found before the deadline. Already ruled out: `pow(negative, 2.)` NaN in the crater and basin rims (now `sq()`);
-  the white slope view may simply be genuinely steep fine detail. Result: no craters, Valles trench or volcanoes are visible in any render, so the renders show colour and haze only. Next step: bisect with `?mdbg=N`
-  on the colour-free height view, compare the raw tile bytes of one Mars tile with an Earth tile, and check `uSea` / the `sea` option reaching the debug shader.
-- Cube-face seams are visible at 3500 km (a brightness step across a face edge) and a notch at the globe's lower right edge; probably the same broken tile data at coarse levels.
+- Valles Marineris reads as a dark trench with a lit wall and a cratered floor, but the walls are gentle (about 15 degrees over 25 km) and there are no side canyons, tributaries or layered walls; Olympus Mons and the Tharsis volcanoes are only faint broad bumps with a caldera (slopes of 4 degrees, so they need a low sun and are not obvious at globe scale).
+- Craters look like uniform clean bowls: all the same age and freshness, no degraded or filled craters, ejecta only as a faint apron, no bright rays, no albedo change; at 150 km the field looks like a dotted pattern more than Mars. Crater density is a single power law (the real one has a knee), and the northern plains are almost clean but still not as smooth as the real lowlands.
 - No albedo from craters (bright ejecta, dark floors), no wind streaks, no layered terrain, no outflow channels, no Noctis Labyrinthus, no chaos terrain, no dust devils or clouds,
-  no cast shadows, no sun-path haze colour at low sun beyond the simple tint. The north cap spiral troughs exist only as relief (so they are currently invisible) and a thin darker albedo line.
-- Compared with the NASA Viking photo (reference only, not in the repo): ours has no visible craters, no sharp dark/bright boundaries (our dark regions are soft blobs), no Valles
-  detail (only a soft dark smear), no Olympus/Tharsis calderas, the cap is not a bright white disc with trough spirals, and global contrast is lower.
+  no cast shadows, no sun-path haze colour at low sun beyond the simple tint. The north cap spiral troughs exist only as relief and a thin reddish albedo line; the cap is a pale pink-white disc with a frosty fringe, less white and less irregular than the real one.
+- Compared with the NASA Viking photo (reference only, not in the repo): our dark regions are soft blobs with no sharp edges and no streaks, the global image is flatter and more uniform in tone (no bright dust-covered Arabia, no complex Syrtis shape), the craters are too clean and even, there is no Hellas or Argyre brightness, Noctis Labyrinthus and the outflow channels are missing, and the cap is too small and too regular. Colour and the dark-region layout are in the right family; the crater and canyon relief is plausible at 300 km, less so at the globe.
+
+## Engine bug found and fixed on the way (affects every source)
+
+`SurfaceEngine.fixMips` set `TEXTURE_MAX_LEVEL` with a raw `gl.bindTexture(..., null)`, which left three's texture-binding cache believing the tile texture was still bound.
+The next draw then skipped its own bind and sampled an unbound texture: every tile height and slope read as zero (height debug view black, slope view white; colour and
+`bakeGlsl` still looked fine because only `tTiles` was affected). Whether it showed depended on texture-unit order, which is why Earth rendered correctly (its source adds a data texture)
+and Mars, `NOISE_TERRAIN` plus any bake, and a trivial bake on noise terrain did not. Fix: bind and unbind through `renderer.state` (`app/lib/universe/surface/engine.ts`, one line).
+Found by bisecting with the `?mdbg`, `?mbk`, `?noise|noisebake|noisemars|noiseshade|elevonly` and `?viaearthflow=1..4` diagnostics of the dev page. Earth renders were only spot-checked (debug height view); the other sessions should re-render their own views.
 
 ## Design
 
@@ -46,8 +51,8 @@ Dust optical depth 0.16 per airmass on the surface and 0.3 (x0.25 x path factor)
 
 `node tools/gpu-bench/serve.mjs --out <dir> --port 8796`, then `node tools/fidelity/run-tiles.mjs --url "http://localhost:8796/surface?only=mars&tilebench=1" --out <dir>`.
 Views: `&views=lat:lon:altKm[:sunElev[:depressionDeg]],...` (default: globe 20000 km, Tharsis 3500 km, Valles 300 km, a low oblique Valles, the north cap, a southern crater field).
-`&dbg=2|3` for slope / height, `&mdbg=N` stops the height sum after stage N (0 constant, 1 base, 2 fine, 3 volcanoes, 4 basins, 5 valles, 6 craters).
+`&tilebench=1` adds tile ms, `&layers=N`, `&dbg=2|3` for slope / height (sun azimuth is a sixth view field), `&mdbg=N` stops the height sum after stage N (0 constant, 1 base, 2 fine, 3 volcanoes, 4 basins, 5 valles, 6 craters).
 
 ## Next
 
-1. Find why Mars tile height/gradient data is wrong (see above) and re-render. 2. Crater albedo and a stronger relief look. 3. Sharper albedo boundaries, real cap. 4. Parity harness, then remove the JPEG and its allow-list entries in one change.
+1. Crater albedo (bright ejecta, dark floors), degraded craters and a knee in the size distribution. 2. Sharper albedo boundaries, wind streaks, a whiter irregular cap. 3. Steeper Valles walls, side canyons, Noctis Labyrinthus. 4. Parity harness, then remove the JPEG and its allow-list entries in one change.

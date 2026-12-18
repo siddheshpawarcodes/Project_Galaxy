@@ -66,7 +66,7 @@ See the tree in [README.md](README.md). The short version:
 | Procedural-fidelity prototype, F4 relief test, feasibility benches and the tiled-surface spike (dev pages only, not deployed; target is photographic realism) | `app/lib/universe/proto/*`, `tools/fidelity/*`, [docs/procedural-prototype.md](docs/procedural-prototype.md), [docs/photographic-realism-assessment.md](docs/photographic-realism-assessment.md) |
 | Surface engine v1 (tiled planet surface, tiers, mips; test page `/surface`), Earth land table from Natural Earth (numbers only; the source files are not in the repo) | `app/lib/universe/surface/*`, `app/lib/universe/data/*`, `tools/data/*`, `tools/fidelity/surface-main.ts`, `scripts/check-earth-land.mjs`, [docs/stage-2-1-earth-land.md](docs/stage-2-1-earth-land.md) |
 | Gas giants and Saturn's rings (fluid bake, look, rings; dev page `/giants`, not wired into the site) | `app/lib/universe/giants/*`, `tools/fidelity/*giants*`, [docs/stage-2-2-giants.md](docs/stage-2-2-giants.md) |
-| Procedural Mars as a surface source (first cut, dev page `/surface?only=mars`, relief still broken; not wired into the site) | `app/lib/universe/surface/mars.ts`, [docs/stage-2-3-mars.md](docs/stage-2-3-mars.md) |
+| Procedural Mars as a surface source (first cut, dev page `/surface?only=mars`; not wired into the site) | `app/lib/universe/surface/mars.ts`, [docs/stage-2-3-mars.md](docs/stage-2-3-mars.md) |
 | Journey safety net (screenshots + DOM snapshot) | `tools/parity/*`, [docs/parity.md](docs/parity.md) |
 
 ## Rules that took pain to learn — do not break

@@ -44,6 +44,7 @@ export const MARS_BRIGHT = [[5, -105, 24, 1], [25, 147, 12, 1], [-43, 70, 9, 1],
 
 /** Dev bisect: ?mdbg=N stops the height sum after stage N (1 base, 2 fine, 3 volcanoes, 4 basins, 5 valles, 6 craters). */
 const MDBG = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('mdbg') || 9) : 9;
+const MBK = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('mbk') ?? 9) : 9; // dev bisect of the colour bake
 const COMMON = /* glsl */ `
 const float RM = ${MARS_RADIUS.toFixed(1)};
 float sq(float x){ return x*x; }
@@ -68,7 +69,7 @@ vec2 vallesField(vec3 p){
   float dy = (lat - latC)*59.16 + 18.*(vnoise(p*55. + 3.) - .5);
   float hw = 14. + 150.*pow(e, .9), ay = abs(dy);
   float ribs = .80 + .20*cos(dy/hw*8. + 3.*vnoise(p*28.));
-  float tr = 1. - msst(.55*hw, hw, ay);
+  float tr = 1. - msst(.8*hw, hw, ay);
   return vec2(7.*env*tr*ribs + 1.2*env*(1. - msst(0., 2.2*hw, ay)), tr*env);
 }
 `;
@@ -108,8 +109,8 @@ float craterField(vec3 p, float texRad){
       vec3 jit = vec3(hash13(c + 1.7), hash13(c + 5.3), hash13(c + 9.1));
       vec3 ctr = c + .5 + (jit - .5)*.5;
       float r = .2 + .22*hash13(c + 3.3);
-      float d = length(q - ctr)/r; if (d > 1.5) continue;
-      d *= 1. + .25*(vnoise(q*2.7 + c) - .5);
+      float d = length(q - ctr)/r; if (d > 1.8) continue;
+      d *= 1. + .25*(vnoise(q*2.7 + c) - .5); if (d > 1.5) continue; // cut after the outline warp, or the apron ends in a thin arc
       float Dkm = 2.*r*cellKm, depth = .2*Dkm/(1. + Dkm/12.), fl = msst(8., 25., Dkm);
       float z0 = d < 1. ? -depth*mix(1. - d*d, 1. - msst(.5, 1., d), fl) : 0.;
       z0 += .22*depth*exp(-sq((d - 1.03)/.14)) + .06*depth*exp(-(d - 1.)*4.)*step(1., d)*(1. - msst(1.2, 1.5, d));
@@ -153,11 +154,13 @@ ${gauss(MARS_DARK as unknown as number[][], 'darkRegions')}
 ${gauss(MARS_BRIGHT as unknown as number[][], 'brightRegions')}
 float air(float wavelengthKm, float px){ return 1. - msst(.35*wavelengthKm, .9*wavelengthKm, px); }
 vec4 bakeAlbedo(vec3 up, float h, float slope, float aux, float pxKm){
+  if (${MBK} < 1) return vec4(.5, .3, .2, 0.);
   float km = (h - uSea)*${MARS_RELIEF_KM.toFixed(1)}, lat = degrees(asin(clamp(up.y, -1., 1.)));
   float mot = fbm(up*7. + 2., 5.), mot2 = fbm(up*31. + 8., clamp(log2(180./max(pxKm, .01)), 1., 5.));
   float dark = darkRegions(up);
   dark = max(dark, .8*msst(62., 72., lat)*(1. - msst(80., 86., lat))*(.55 + .6*mot));
   dark = clamp(dark*(1. - .85*brightRegions(up))*(.7 + .6*mot2) + .25*(mot - .5), 0., 1.);
+  if (${MBK} < 2) return vec4(mix(vec3(.5,.2,.05), vec3(.1), dark), 0.);
   vec2 vf = vallesField(up);
   vec3 dust = vec3(.56, .20, .052), ochre = vec3(.40, .15, .045), rock = vec3(.085, .055, .042);
   vec3 bright = mix(dust, ochre, msst(.35, .75, mot));
@@ -166,6 +169,7 @@ vec4 bakeAlbedo(vec3 up, float h, float slope, float aux, float pxKm){
   col = mix(col, rock*1.5, msst(.12, .45, slope)*.55);
   col = mix(col, rock*1.3, vf.y*.5);
   col *= 1. + .28*(vnoise(up*2300.) - .5)*air(1.5, pxKm) + .22*(vnoise(up*17000.) - .5)*air(.2, pxKm);
+  if (${MBK} < 3) return vec4(col, 0.);
   float cap = capNorth(up), tr = spiralTrough(up), colat = degrees(acos(clamp(up.y, -1., 1.)));
   float frost = cap*(1. - .55*tr), fringe = msst(.2, .8, fbm(up*60., 4.))*(1. - msst(11., 17., colat))*.5;
   float south = 1. - msst(2.5, 4.5, 180. - colat + 1.5*(vnoise(up*50.) - .5));
@@ -194,7 +198,9 @@ vec3 shadeSurface(vec3 up, vec3 N, float h, float slope, float aux, vec3 L, vec3
 }`;
 
 export function createMarsSource(): SurfaceSource {
-  return { reliefKm: MARS_RELIEF_KM, octaves: (l) => l + 6, elevGlsl: ELEV, bakeGlsl: BAKE, shadeGlsl: SHADE };
+  const MIN = 'vec4 bakeAlbedo(vec3 p, float h, float slope, float aux, float pxKm){ return vec4(.5, .3, .2, 0.); }';
+  const bake = MBK === -1 ? MIN : MBK === -2 ? `${COMMON}\n${MIN}` : MBK === -3 ? `${COMMON}\n${gauss(MARS_DARK, 'darkRegions')}\n${gauss(MARS_BRIGHT, 'brightRegions')}\n${MIN}` : BAKE;
+  return { reliefKm: MARS_RELIEF_KM, octaves: (l) => l + 6, elevGlsl: ELEV, bakeGlsl: bake, shadeGlsl: SHADE };
 }
 
 export interface MarsLook { atmosphere: THREE.Mesh; dispose(): void }
