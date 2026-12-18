@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { NOISE_TERRAIN, SURFACE_TIERS, SurfaceEngine, type SurfaceSource, type SurfaceTier } from '../../app/lib/universe/surface/engine';
 import { createEarthSource, earthDir } from '../../app/lib/universe/surface/earth';
 import { createEarthLook, earthMapMaterial } from '../../app/lib/universe/surface/earth-look';
+import { MARS_DATUM, MARS_RADIUS, createMarsLook, createMarsSource } from '../../app/lib/universe/surface/mars';
 
 const q = new URLSearchParams(location.search);
 const W = Number(q.get('w') || 1280), H = Number(q.get('h') || 720), R = 6371;
@@ -123,6 +124,32 @@ async function main() {
       images[`earth-${lat}_${lon}_${alt}km`] = jpeg(); scene.remove(e.mesh); e.dispose(); if (look) { scene.remove(look.clouds, look.atmosphere); look.dispose(); }
     }
     report.earth = rows;
+  }
+  if (only === 'mars') { // Mars views (stage 2.3): ?only=mars&views=lat:lon:altKm[:sunElev[:depressionDeg[:sunAzimuthDeg, 0 east, 90 north]]],...&tilebench=1
+    const src = createMarsSource(); const rows: unknown[] = [];
+    const shaderErrors: string[] = []; renderer.debug.onShaderError = (g, prog, _vs, fs) => { shaderErrors.push(`${g.getProgramInfoLog(prog) ?? ''} | ${g.getShaderInfoLog(fs) ?? ''}`.slice(0, 1500)); }; report.shaderErrors = shaderErrors;
+    if (q.get('tilebench')) { const eb = new SurfaceEngine(renderer, { source: src, radiusKm: MARS_RADIUS, tier: 'high', layers: 420, sea: MARS_DATUM }); const on = eb.benchGenerate(48, 9); eb.bakeOn = false; const off = eb.benchGenerate(48, 9); eb.bakeOn = true; const lo = eb.benchGenerate(48, 6); report.marsTileMs = { level9WithBake: on.msPerTile, level9WithoutBake: off.msPerTile, level6WithBake: lo.msPerTile }; eb.dispose(); }
+    for (const v of (q.get('views') || '5:-80:20000:45,18:-125:3500:25,-12:-70:300:30,-12:-75:350:20:22,84:20:2500:25,-45:-100:150:25').split(',')) {
+      const [lat, lon, alt, se, dep, az] = v.split(':').map(Number); out.textContent = `mars ${v}…`; await sleep(50);
+      if (q.get('viaearthflow')) { // diagnostic: the Earth block's flow (shared make/fill, Earth radius) with a noise source and a trivial bake
+        earthDir(lat, lon, LOOK); sunElevDeg = se || 25; const MINB = 'vec4 bakeAlbedo(vec3 p, float h, float slope, float aux, float pxKm){ return vec4(.5, .3, .2, 0.); }', ES = q.get('viaearthflow') === '1' ? null : createEarthSource();
+        const e = make('high', {}, q.get('viaearthflow') === '2' ? { ...ES!, bakeGlsl: MINB } : q.get('viaearthflow') === '3' ? { ...NOISE_TERRAIN, bakeGlsl: ES!.bakeGlsl } : q.get('viaearthflow') === '4' ? { ...NOISE_TERRAIN, bakeGlsl: ES!.bakeGlsl, auxGlsl: 'float aux(vec3 p, float h){ return .5; }' } : { ...NOISE_TERRAIN, bakeGlsl: MINB });
+        e.debug = Number(q.get('dbg') || 0); fill(e, alt); images[`flow-${lat}_${lon}`] = jpeg(); scene.remove(e.mesh); e.dispose(); continue;
+      }
+      const up = earthDir(lat, lon, new THREE.Vector3()), east = new THREE.Vector3(0, 1, 0).cross(up).normalize(), north = up.clone().cross(east).normalize(), el = (se || 30) * Math.PI / 180;
+      const e = new SurfaceEngine(renderer, { source: q.get('noise') ? { ...NOISE_TERRAIN, bakeGlsl: undefined } : q.get('elevonly') ? { ...src, bakeGlsl: undefined, shadeGlsl: undefined } : q.get('noisemars') ? { ...NOISE_TERRAIN, bakeGlsl: src.bakeGlsl, shadeGlsl: src.shadeGlsl } : q.get('noisebake') ? { ...NOISE_TERRAIN, bakeGlsl: src.bakeGlsl } : q.get('noiseshade') ? { ...NOISE_TERRAIN, shadeGlsl: src.shadeGlsl } : src, radiusKm: MARS_RADIUS, tier: (q.get('tier') as SurfaceTier) || 'high', layers: Number(q.get('layers') || 420), sea: q.get('noise') || q.get('noisemars') || q.get('noisebake') || q.get('noiseshade') ? 0.5 : MARS_DATUM });
+      const ar = (az || 0) * Math.PI / 180; e.setSun(up.clone().multiplyScalar(Math.sin(el)).addScaledVector(east, Math.cos(el) * Math.cos(ar)).addScaledVector(north, Math.cos(el) * Math.sin(ar)));
+      const look = createMarsLook(MARS_RADIUS, e.sunUniform); scene.add(e.mesh, look.atmosphere);
+      const p0 = up.clone().multiplyScalar(MARS_RADIUS), back = dep && dep < 89 ? alt / Math.tan(dep * Math.PI / 180) : 0;
+      camera.position.copy(p0).addScaledVector(up, alt).addScaledVector(north, -back); camera.up.copy(north); camera.lookAt(p0);
+      camera.fov = alt > 5000 ? 2 * Math.asin(MARS_RADIUS / (MARS_RADIUS + alt)) * 180 / Math.PI * 1.12 : 40; camera.near = Math.max(0.2, alt * 0.03); camera.far = 90000; camera.updateProjectionMatrix();
+      e.debug = Number(q.get('dbg') || 0); e.budget = 16; const g0 = performance.now();
+      for (let i = 0; i < 500; i++) { const s = e.update(camera, H); renderer.render(scene, camera); if (s.queued === 0) break; }
+      const fillMs = performance.now() - g0; const t: number[] = []; for (let i = 0; i < 12; i++) { const a = performance.now(); e.update(camera, H); renderer.render(scene, camera); sync(); t.push(performance.now() - a); }
+      rows.push({ view: v, needed: e.stats.needed, resident: e.residentCount, fillMs: +fillMs.toFixed(0), frameMs: pct(t, .5), sharp: +e.stats.sharpness.toFixed(3) });
+      images[`mars-${lat}_${lon}_${alt}km${dep ? `_d${dep}` : ''}`] = jpeg(); scene.remove(e.mesh, look.atmosphere); e.dispose(); look.dispose();
+    }
+    camera.fov = 40; camera.updateProjectionMatrix(); report.mars = rows;
   }
   if (!only || only === 'adapt') {
     out.textContent = 'adaptive budget…'; await sleep(50);

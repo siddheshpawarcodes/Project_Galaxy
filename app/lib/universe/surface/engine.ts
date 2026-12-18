@@ -298,7 +298,8 @@ export class SurfaceEngine {
     if (this.mipLevels < 2 || this.mipsFixed.has(texture)) return;
     const gl = this.r.getContext() as WebGL2RenderingContext; const props = (this.r as unknown as { properties: { get(o: object): { __webglTexture?: WebGLTexture } } }).properties;
     const tex = props.get(texture).__webglTexture; if (!tex) return;
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, this.mipLevels - 1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    // Through three's own state cache: a raw gl.bindTexture(.., null) left the cache believing this texture was still bound, so the next draw skipped the bind and sampled an unbound texture (all-zero tiles; Earth only escaped by texture-unit luck).
+    const st = this.r.state; st.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, this.mipLevels - 1); st.unbindTexture();
     this.mipsFixed.add(texture);
   }
 
