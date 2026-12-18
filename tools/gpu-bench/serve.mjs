@@ -34,6 +34,7 @@ function resolveFile(urlPath) {
   if (urlPath === '/lab') return join(root, 'tools', 'fidelity', 'index.html'); // procedural-fidelity prototype
   if (urlPath === '/tiles') return join(root, 'tools', 'fidelity', 'tiles.html'); // tiled surface spike
   if (urlPath === '/surface') return join(root, 'tools', 'fidelity', 'surface.html'); // surface engine v1
+  if (urlPath === '/giants') return join(root, 'tools', 'fidelity', 'giants.html'); // gas giants (stage 2.2)
   if (urlPath === '/feas') return join(root, 'tools', 'fidelity', 'feas.html'); // feasibility benches
   if (urlPath === '/f4') return join(root, 'tools', 'fidelity', 'f4.html'); // relief experiment (F4)
   if (urlPath.startsWith('/vendor/three/build/')) rel = join('node_modules', 'three', 'build', urlPath.slice('/vendor/three/build/'.length));

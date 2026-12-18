@@ -227,6 +227,17 @@ Owner approved downloading two files ("yes download the two Natural Earth files"
   Mask distance is good to half a pixel but blind to islands under a pixel (99th percentile 68 km), so coast placement and sub-2 km roughening need a vector distance (not built; design in `docs/stage-2-1-earth-land.md`).
 - Open: phone timings (use 2048x1024 there; the 4096x2048 transform needs about 72 MB); lakes, ice shelves and sea ice as overlay layers (the lakes layer needs the owner's permission to download); vector `coastSignedDistanceKm`.
 
+### 2026-12-18 - Stage 2.2: gas giants and Saturn's rings (dev only)
+
+- New `app/lib/universe/giants/` (not imported by the site) and the `/giants` dev page (`tools/fidelity/giants-main.ts`, `run-giants.mjs`, `check-giants.mjs`); details and caveats in [stage-2-2-giants.md](stage-2-2-giants.md). Written by a background subagent, reviewed and committed by the main session.
+- Fluid: cube sphere with an equiangular layout and direction-addressed state (no polar singularity), equivalent-barotropic vorticity with analytic jets, warm-started Jacobi, progressive and governed per tier. A four-species dye gives belts, zones,
+  a maintained Great Red Spot, ovals, festoons and the Juno polar cyclones; Saturn gets a regular north polar hexagon. Look: precomputed transmittance table plus a shell ray march (limb darkening, haze, halo), Minnaert deck with terminator wrap.
+- Rings: radial table authored in code, thin-layer single scattering with a multiple-scattering boost, dust forward scatter, planet shadow on the rings, ring shadow on the planet, thin edge-on line.
+- Measured on the Mac (quiet): progressive bake 1.4 / 2.8 / 9.5 s (Jupiter Low / Medium / High); steady frame 1.1 to 2.8 ms at orbit; Saturn with rings 1.0 to 2.2 ms; memory held after the bake 2 / 8.5 / 34 MB. `check-giants.mjs`: seven Jupiter belts and zones within 1 degree of the authored table (limit 3), Saturn hexagon regular.
+- **Not verified or unfinished:** every numeric input (belt latitudes, wind anchors, GRS size, hexagon size, ring radii, gaps, optical depths) is a recollection, not checked against a source, so the latitude check only proves the bake reproduces its own table; the solid-body advection test fails at a float read-back;
+  a few frames per bake exceed 33 ms (worst 133 ms, probably shader compilation); no phone run; Uranus and Neptune are parameters only; Saturn's banding is blotchy, rings greyer than real, the planet's shadow cuts the rings with a hard straight edge and the ring shadow on the globe is streaky.
+  Jupiter reads as Jupiter from orbit; the palette is stylised, not yet photographic. Rules kept: no raster, texture or model files, no loaders, no `Math.random`, no `setSize`.
+
 ### 2026-12-18 - Stage 2.1 started: surface engine v1
 
 - Owner approved the roadmap ("Start 2.1"). Side sessions could not start (the repository has to be trusted in Claude Desktop first; three attempts left failed rows), so the two independent tracks run as background subagents in this checkout
