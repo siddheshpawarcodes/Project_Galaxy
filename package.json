@@ -9,7 +9,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "check:assets": "node scripts/check-assets.mjs",
-    "check:universe": "node scripts/check-universe.mjs"
+    "check:universe": "node scripts/check-universe.mjs",
+    "check:earth": "node scripts/check-earth-land.mjs"
   },
   "dependencies": {
     "next": "^15.1.0",
