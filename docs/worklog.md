@@ -231,8 +231,12 @@ Owner approved downloading two files ("yes download the two Natural Earth files"
 
 - Owner approved the roadmap ("Start 2.1"). Side sessions could not start (the repository has to be trusted in Claude Desktop first; three attempts left failed rows), so the two independent tracks run as background subagents in this checkout
   with disjoint files: Earth land table (`tools/data/*`, `app/lib/universe/data/*`) and gas giants (`app/lib/universe/giants/*`); the main session does the surface engine and commits for them.
-- **Surface engine v1** `app/lib/universe/surface/engine.ts` + `/surface` test page (`tools/fidelity/surface-main.ts`): pluggable height source, mips by band-limited re-evaluation (shimmer 14 to 17x lower), aux channel, tier presets, frame-time-driven budget.
+- **Surface engine v1** `app/lib/universe/surface/engine.ts` + `/surface` test page (`tools/fidelity/surface-main.ts`): pluggable height source, mips by band-limited re-evaluation (shimmer 6 to 8x lower after a viewport fix, see the assessment), aux channel, tier presets, frame-time-driven budget.
   Found that `WebGLArrayRenderTarget` ignores filter options (spike was sampled nearest). Details in the assessment, section 4.
+- **Bug found while drawing Earth:** three keeps the full-size viewport when rendering into a smaller mip level, so each mip got only a zoomed corner of its tile (tile-sized colour steps on the globe). Fixed with `rt.viewport` per level;
+  the committed shimmer figure (14 to 17x) was wrong and is now 6 to 8x (0.463 to 0.057 at 400 km, 1.163 to 0.181 at 150 km). Tile cost re-measured on a quiet Mac: 3.0 to 4.0 ms with mips.
+- **Earth on the engine (stage 2.1c):** `surface/earth.ts` builds a coast-distance texture from the land table and roughens the coast procedurally; continents render in the right places from 25,000 km down to 300 km. Placeholder terrain and palette.
+  The engine gained `SurfaceSource.uniforms` / `uniformsGlsl` for a body's own data textures.
 - Commit identity: `siddheshpawarcodes` only (AGENTS.md rule 10).
 
 ## Lessons learned (short)

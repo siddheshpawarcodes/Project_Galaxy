@@ -26,6 +26,9 @@ export interface SurfaceSource {
   reliefKm: number;
   /** Detail octaves wanted for a tile at this quadtree level. Default level + 8. */
   octaves?: (level: number) => number;
+  /** Extra uniforms for the generation shader (for example a data texture) and their GLSL declarations, which are placed before `elevGlsl`. */
+  uniforms?: Record<string, THREE.IUniform>;
+  uniformsGlsl?: string;
 }
 
 export type SurfaceTier = 'low' | 'medium' | 'high';
@@ -66,6 +69,7 @@ const FULLSCREEN_VERT = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_
 const genFrag = (src: SurfaceSource) => /* glsl */ `precision highp float; varying vec2 vUv; uniform float uFace, uOct, uP, uHK, uR; uniform vec3 uRect;
 ${NOISE_GLSL}
 ${CUBE_GLSL}
+${src.uniformsGlsl ?? ''}
 ${src.elevGlsl}
 ${src.auxGlsl ?? 'float aux(vec3 p, float h){ return 1.; }'}
 void main(){
@@ -187,7 +191,7 @@ export class SurfaceEngine {
     for (let i = this.layers - 1; i >= 0; i--) this.free.push(i);
 
     const frag = genFrag(o.source);
-    this.genMat = new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader: frag, uniforms: { uFace: { value: 0 }, uOct: { value: 8 }, uP: { value: this.tilePx }, uHK: { value: o.source.reliefKm }, uR: { value: o.radiusKm }, uRect: { value: new THREE.Vector3() } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+    this.genMat = new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader: frag, uniforms: { uFace: { value: 0 }, uOct: { value: 8 }, uP: { value: this.tilePx }, uHK: { value: o.source.reliefKm }, uR: { value: o.radiusKm }, uRect: { value: new THREE.Vector3() }, ...o.source.uniforms }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.genMat); q.frustumCulled = false; this.genScene.add(q);
 
     const N = o.grid ?? 24; const pos: number[] = [], idx: number[] = [];
@@ -236,6 +240,7 @@ export class SurfaceEngine {
     u.uFace.value = f; (u.uRect.value as THREE.Vector3).set(x / n, y / n, 1 / n);
     for (let m = 0; m < this.mipLevels; m++) {
       u.uP.value = this.tilePx >> m; u.uOct.value = Math.max(3, oct - m);
+      this.rt.viewport.set(0, 0, this.tilePx >> m, this.tilePx >> m); // three keeps the full-size viewport for a mip level otherwise, and the level would receive only a zoomed corner of the tile
       this.r.setRenderTarget(this.rt, layer, m); this.r.render(this.genScene, this.genCam);
       if (m === 0 && !this.mipsFixed && this.mipLevels > 1) this.fixMips(); // must happen before the first render into level 1: GL needs a complete chain
     }

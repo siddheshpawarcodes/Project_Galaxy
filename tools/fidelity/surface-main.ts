@@ -5,7 +5,8 @@
  *   &look=x,y,z  &alts=800,200  &w=1280&h=720  &tiers=low,medium,high  &only=flicker|tiers|adapt
  */
 import * as THREE from 'three';
-import { NOISE_TERRAIN, SURFACE_TIERS, SurfaceEngine, type SurfaceTier } from '../../app/lib/universe/surface/engine';
+import { NOISE_TERRAIN, SURFACE_TIERS, SurfaceEngine, type SurfaceSource, type SurfaceTier } from '../../app/lib/universe/surface/engine';
+import { createEarthSource, earthDir } from '../../app/lib/universe/surface/earth';
 
 const q = new URLSearchParams(location.search);
 const W = Number(q.get('w') || 1280), H = Number(q.get('h') || 720), R = 6371;
@@ -16,6 +17,7 @@ renderer.setPixelRatio(1); renderer.setSize(W, H, false);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x000004);
 const camera = new THREE.PerspectiveCamera(40, W / H, 1, 90000);
 const LOOK = new THREE.Vector3(...(q.get('look') || '-0.78,0.162,-0.604').split(',').map(Number) as [number, number, number]).normalize();
+let sunElevDeg = Number(q.get('sunElev') || 18);
 const gl = renderer.getContext(); const px = new Uint8Array(4);
 const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
 const pct = (a: number[], f: number) => { const s = [...a].sort((x, y) => x - y); return +(s[Math.min(s.length - 1, Math.floor(f * s.length))] ?? 0).toFixed(2); };
@@ -30,9 +32,9 @@ function placeCamera(alt: number, shiftKm = 0) {
   camera.up.copy(t < 0.5 ? new THREE.Vector3(0, 1, 0) : up); camera.lookAt(target);
   camera.near = Math.max(0.5, alt * 0.04); camera.far = 90000; camera.updateProjectionMatrix();
 }
-function make(tier: SurfaceTier, over: Record<string, number> = {}) {
-  const e = new SurfaceEngine(renderer, { source: NOISE_TERRAIN, radiusKm: R, tier, layers: 420, ...over });
-  const el = 18 * Math.PI / 180, up = LOOK.clone(), east = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+function make(tier: SurfaceTier, over: Record<string, number> = {}, source: SurfaceSource = NOISE_TERRAIN) {
+  const e = new SurfaceEngine(renderer, { source, radiusKm: R, tier, layers: 420, ...over });
+  const el = sunElevDeg * Math.PI / 180, up = LOOK.clone(), east = new THREE.Vector3(0, 1, 0).cross(up).normalize();
   e.setSun(up.clone().multiplyScalar(Math.sin(el)).addScaledVector(east, Math.cos(el)));
   return e;
 }
@@ -89,6 +91,19 @@ async function main() {
       scene.remove(e.mesh); e.dispose();
     }
     report.tiers = rows;
+  }
+  if (only === 'earth') { // Earth views: ?only=earth&views=lat:lon:altKm[:sunElev],...
+    const t0 = performance.now(); const src = createEarthSource(); report.earthBuildMs = +(performance.now() - t0).toFixed(0);
+    const rows: unknown[] = [];
+    for (const v of (q.get('views') || '20:20:25000:55,40:15:3000,28:87:1200,27:-81:300,-5:110:300').split(',')) {
+      const [lat, lon, alt, se] = v.split(':').map(Number); out.textContent = `earth ${v}…`; await sleep(50);
+      earthDir(lat, lon, LOOK); sunElevDeg = se || 25; const e = make((q.get('tier') as SurfaceTier) || 'high', {}, src);
+      const g0 = performance.now(); fill(e, alt); const fillMs = performance.now() - g0;
+      const t: number[] = []; for (let i = 0; i < 12; i++) { const a = performance.now(); e.update(camera, H); renderer.render(scene, camera); sync(); t.push(performance.now() - a); }
+      rows.push({ view: v, needed: e.stats.needed, resident: e.residentCount, fillMs: +fillMs.toFixed(0), frameMs: pct(t, .5), sharp: +e.stats.sharpness.toFixed(3) });
+      images[`earth-${lat}_${lon}_${alt}km`] = jpeg(); scene.remove(e.mesh); e.dispose();
+    }
+    report.earth = rows;
   }
   if (!only || only === 'adapt') {
     out.textContent = 'adaptive budget…'; await sleep(50);
